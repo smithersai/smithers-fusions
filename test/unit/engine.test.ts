@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { SmithersFusionsEngine, deriveStateFromOutputs } from "../../src/engine";
+import { SmithersFusionsEngine, assertSafeRunId, deriveStateFromOutputs } from "../../src/engine";
 import { MAX_REVIEW_ITERATIONS } from "../../src/pipeline";
 
 type Row = Record<string, unknown> & { nodeId?: string };
@@ -154,5 +154,26 @@ describe("deriveStateFromOutputs", () => {
     expect(state.phase).toBe("exhausted");
     expect(state.lgtm).toBe(false);
     expect(state.phase).not.toBe("done");
+  });
+});
+
+describe("run id guard (regression: `--session ../../x` escaped the run directory)", () => {
+  const engine = new SmithersFusionsEngine({ dir: "/tmp/smithers-fusions-run-id-guard" });
+
+  test("rejects ids that would leave the run directory", () => {
+    for (const id of ["../x", "a/b", "..\\x", "/etc/passwd", "a\0b", ""]) {
+      expect(() => engine.dbPathFor(id)).toThrow(/Invalid run id/);
+      expect(() => assertSafeRunId(id)).toThrow(/Invalid run id/);
+    }
+  });
+
+  test("keeps every accepted id directly inside the run directory", () => {
+    for (const id of ["sf-123", "wrong-phase", "..", "a.b", "run 1", "日本"]) {
+      expect(engine.dbPathFor(id)).toBe(`/tmp/smithers-fusions-run-id-guard/${id}.db`);
+    }
+  });
+
+  test("start() refuses an escaping id before creating anything", async () => {
+    await expect(engine.start("task", { panel: ["a"], judge: "j" }, "../escape")).rejects.toThrow(/Invalid run id/);
   });
 });

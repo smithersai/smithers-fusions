@@ -70,7 +70,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       let judge: string;
       try {
         panel = splitList(c.options.panel) ?? defaultPanel();
-        judge = c.options.judge ?? defaultJudge();
+        judge = blankToUndefined(c.options.judge) ?? defaultJudge();
       } catch (e) {
         return noModels(c, e);
       }
@@ -103,7 +103,7 @@ export function createCli(deps?: Partial<CliDeps>) {
     output: z.object({ ...baseCommandOutput, implementation: looseOutput }),
     examples: [{ options: { session: "sf-123" }, description: "Run implementation" }],
     async run(c) {
-      if (!existsSync(engine.dbPathFor(c.options.session))) return missingSession(c, c.options.session);
+      if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
 
       const cur = await engine.state(c.options.session);
       if (cur.status === "failed") return fusionFailedError(c, c.options.session, cur.phase);
@@ -133,7 +133,7 @@ export function createCli(deps?: Partial<CliDeps>) {
     }),
     examples: [{ options: { session: "sf-123" }, description: "Run review" }],
     async run(c) {
-      if (!existsSync(engine.dbPathFor(c.options.session))) return missingSession(c, c.options.session);
+      if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
 
       const cur = await engine.state(c.options.session);
       if (cur.status === "failed") return fusionFailedError(c, c.options.session, cur.phase);
@@ -177,7 +177,7 @@ export function createCli(deps?: Partial<CliDeps>) {
     output: z.object({ ...baseCommandOutput, fix: looseOutput }),
     examples: [{ options: { session: "sf-123" }, description: "Run fix" }],
     async run(c) {
-      if (!existsSync(engine.dbPathFor(c.options.session))) return missingSession(c, c.options.session);
+      if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
 
       const cur = await engine.state(c.options.session);
       if (cur.status === "failed") return fusionFailedError(c, c.options.session, cur.phase);
@@ -203,7 +203,7 @@ export function createCli(deps?: Partial<CliDeps>) {
     output: z.object({ ...baseCommandOutput, lgtm: z.boolean().nullable() }),
     examples: [{ options: { session: "sf-123" }, description: "Resume an interrupted run" }],
     async run(c) {
-      if (!existsSync(engine.dbPathFor(c.options.session))) return missingSession(c, c.options.session);
+      if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
       let st = await engine.resume(c.options.session);
       if (st.status === "failed") return fusionFailedError(c, c.options.session, st.phase);
       // If recovery landed on an LGTM verdict awaiting acknowledgement, finish
@@ -229,7 +229,7 @@ export function createCli(deps?: Partial<CliDeps>) {
     output: z.object({ session: z.string(), phase: z.string() }),
     examples: [{ options: { session: "sf-123" }, description: "Reject the pending gate" }],
     async run(c) {
-      if (!existsSync(engine.dbPathFor(c.options.session))) return missingSession(c, c.options.session);
+      if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
       const cur = await engine.state(c.options.session);
       if (cur.status === "failed") return fusionFailedError(c, c.options.session, cur.phase);
       if (cur.needsResume) return needsResumeError(c, c.options.session);
@@ -253,7 +253,7 @@ export function createCli(deps?: Partial<CliDeps>) {
     }),
     examples: [{ options: { session: "sf-123" }, description: "Check run status" }],
     async run(c) {
-      if (!existsSync(engine.dbPathFor(c.options.session))) return missingSession(c, c.options.session);
+      if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
       const st = await engine.state(c.options.session);
       return c.ok({
         session: c.options.session,
@@ -278,7 +278,7 @@ export function createCli(deps?: Partial<CliDeps>) {
     }),
     examples: [{ options: { session: "sf-123" }, description: "Show run output" }],
     async run(c) {
-      if (!existsSync(engine.dbPathFor(c.options.session))) return missingSession(c, c.options.session);
+      if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
       const st = await engine.state(c.options.session);
       return c.ok({ session: c.options.session, phase: st.phase, lgtm: st.lgtm, output: st.output });
     },
@@ -309,7 +309,7 @@ export function createCli(deps?: Partial<CliDeps>) {
         // Resolve BOTH here so a NO_MODELS failure (panel or judge) is caught;
         // otherwise the judge default throws deep inside runFusion, unhandled.
         panel = splitList(c.options.panel) ?? defaultPanel();
-        judge = c.options.judge ?? defaultJudge();
+        judge = blankToUndefined(c.options.judge) ?? defaultJudge();
       } catch (e) {
         return noModels(c, e);
       }
@@ -319,6 +319,25 @@ export function createCli(deps?: Partial<CliDeps>) {
   });
 
   return cli;
+}
+
+/**
+ * True when `id` names an existing durable run. An id the engine rejects (a path
+ * separator would escape the run directory) cannot name a run, so it is reported
+ * as "not found" instead of surfacing the engine's guard as an UNKNOWN error.
+ */
+function sessionExists(engine: SmithersFusionsEngine, id: string): boolean {
+  try {
+    return existsSync(engine.dbPathFor(id));
+  } catch {
+    return false;
+  }
+}
+
+/** `--judge ""` / `--judge "  "` means "no judge given", not a model named "". */
+function blankToUndefined(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
 }
 
 function splitList(value: string | undefined): string[] | undefined {

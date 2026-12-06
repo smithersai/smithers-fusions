@@ -112,7 +112,7 @@ test("durable cli drives the full start→implement→review→fix→review→do
   expect(result.phase).toBe("done");
   expect(result.output.lgtm).toBe(true);
 
-  const fused = await run(["fuse", "q"]);
+  const fused = await run(["fuse", "q", "--panel", "stub", "--judge", "stub"]);
   expect(fused.answer).toBe("final");
   expect(fused.judgment).toEqual(judged);
   expect(fused.panel).toEqual([]);
@@ -126,7 +126,7 @@ test("durable cli reports missing sessions and wrong phases", async () => {
   const missing = await run(["implement", "--session", "bogus"]);
   expect(missing.code).toBe("SESSION_NOT_FOUND");
 
-  const started = await run(["plan", "task", "--session", "wrong-phase"]);
+  const started = await run(["plan", "task", "--session", "wrong-phase", "--panel", "stub", "--judge", "stub"]);
   const wrong = await run(["review", "--session", started.session]);
   expect(wrong.code).toBe("WRONG_PHASE");
 }, 60_000);

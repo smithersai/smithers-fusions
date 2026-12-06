@@ -113,6 +113,47 @@ describe("fuse", () => {
     expect(result.judgment.consensus).toBeArray();
   });
 
+  test("returns the judge's judgment, not the empty fallback (regression: snake_case columns)", async () => {
+    // smithers stores `uniqueInsights`/`blindSpots` in `unique_insights`/`blind_spots`
+    // columns. Reading rows with a raw SELECT returned those column names, the
+    // judgment never matched its schema, and EVERY fusion returned the empty
+    // judgment. The old assertion (`consensus` is an array) passed on the fallback.
+    const judged = {
+      consensus: ["All answer the question"],
+      contradictions: [{ topic: "scope", positions: ["narrow", "broad"] }],
+      uniqueInsights: [{ model: "model-b", insight: "B adds nuance" }],
+      blindSpots: ["nobody considered cost"],
+      recommendation: "Use the synthesized answer",
+      confidence: "high" as const,
+    };
+    const result = await fuse({
+      prompt: "q",
+      panel: [member("model-a", { model: "model-a", answer: "A", confidence: "high" })],
+      judge: member("judge", judged),
+      synthesizer: member("synthesizer", { answer: "Synth answer", caveats: [] }),
+      runId: `fusion-judgment-${Date.now()}-${Math.random()}`,
+    });
+    expect(result.judgment).toEqual(judged);
+    expect(result.panel).toEqual([{ model: "model-a", answer: "A", confidence: "high" }]);
+  });
+
+  test("returns answer text verbatim even when it is itself JSON (regression)", async () => {
+    // The raw reader JSON-parsed every text column, so `{ "a": 1 }` came back as
+    // `{"a":1}` and `"quoted"` lost its quotes.
+    for (const answer of ['{ "a": 1 }', '"quoted"', "[1, 2]", "  padded  ", "null", "42"]) {
+      const result = await fuse({
+        prompt: "q",
+        panel: [member("model-a", { model: "model-a", answer: '["json", "answer"]' })],
+        judge: member("judge", { consensus: [], contradictions: [], uniqueInsights: [], blindSpots: [], recommendation: '{"r": 1}', confidence: "low" }),
+        synthesizer: member("synthesizer", { answer, caveats: ['["c"]'] }),
+        runId: `fusion-verbatim-${Date.now()}-${Math.random()}`,
+      });
+      expect(result.answer).toBe(answer);
+      expect(result.panel[0]?.answer).toBe('["json", "answer"]');
+      expect(result.judgment.recommendation).toBe('{"r": 1}');
+    }
+  });
+
   test("does not retry deterministic schema-validation failures", async () => {
     const dbPath = join("/tmp", `smithers-fusions-invalid-synth-${Date.now()}-${Math.random()}.db`);
     created.push(dbPath);

@@ -53,7 +53,37 @@ bun test test/unit       # fast unit tests (no smithers runtime)
 bun run typecheck        # tsc --noEmit
 bun run build            # tsup -> dist + bin
 bun run dev -- <args>    # run the CLI from source (bun src/bin.ts)
+
+bash scripts/verify-all.sh                     # EVERY gate below, one PASS/FAIL line each
+(cd verify/lean && lake build)                 # Lean 4.35.0 proofs + the fusions-lean-ref oracle
+bun verify/diff/lean_ts_diff.ts --iters 20000  # production TS vs the proved Lean model
+python3 verify/smt/run_smt_suite.py --check    # SMT proofs + source pins (needs z3)
+python3 scripts/check-safety-audit.py          # SAFETY.md zero-drift audit
+bun test/fuzz/run.ts --scale 0.1               # fuzz campaign (scale 1 = full)
+bun bench/run.ts                               # benchmarks behind a zero-tolerance parity gate
 ```
+
+## Verification rules (read before editing `src/`)
+
+- **A pinned function changed? The SMT suite fails on purpose.** `verify/smt/model_pins.json`
+  hashes the exact source text of every function/constant an SMT model transcribes. After
+  editing one, re-read each `.smt2` that cites it (the `Models` header lists them), fix the
+  model in `run_smt_suite.py` if the logic changed, then run
+  `python3 verify/smt/run_smt_suite.py --update-pins` and commit the regenerated proofs.
+  Never update a pin without re-reading the model.
+- **Changed `deriveStateFromOutputs`, `parseSpecString`, `agentFromNormalized`,
+  `assignPanelIds`, `defaultPanel` or `defaultJudge`?** Change the Lean model in
+  `verify/lean/FusionsVerify/` the same way and re-run the differential fuzzer. A mismatch
+  means the code and the proofs have diverged.
+- **Added a file write, SQLite call, env read, cast, `catch {}` or agent construction in
+  `src/`?** `scripts/check-safety-audit.py` fails until the scope's row in `SAFETY.md` has
+  the new operation signature and an argument that covers it.
+- **Lean:** zero `sorry`, zero `admit`, zero `axiom`. Add `#audit_proof <name>` in
+  `Audit.lean` for every new headline theorem. No Mathlib: core Lean only.
+- **Read persisted rows with `loadOutputs`, never a raw `SELECT *`.** smithers stores
+  `uniqueInsights` in a `unique_insights` column and an absent optional field as NULL; the
+  raw reader returns both as-is (this is how `fuse()` once returned an empty judgment for
+  every fusion).
 
 ## Module layout (actual)
 
@@ -70,12 +100,20 @@ src/
   fusion.ts            # fuse()/fuseWith() — one durable smithers run (panel→judge→synth) on a temp db, read + cleanup
   pipeline.ts          # buildPipeline(): the ONE durable plan→impl→review→fix workflow with <Approval> gates
   engine.ts            # SmithersFusionsEngine: start/advance/resume/state; deriveStateFromOutputs (pure phase deriver)
-  outputs.ts           # readOutputs(dbPath, runId, table) via bun:sqlite — used by fusion.ts (the engine reads via loadOutputs)
+  outputs.ts           # raw bun:sqlite reader (tooling/tests only: snake_case columns, lossy JSON decode). Production reads via loadOutputs
   prompts/
     panelist.ts judge.ts synthesize.ts plan.ts implement.ts review.ts fix.ts   # pure prompt builders
 test/
   unit/*.test.ts        # bun:test, stub agents, no network/smithers runtime
   integration/*.test.ts # bun:test, real smithers via stub agents + temp db (incl. cross-process durability)
+  fuzz/*.fuzz.ts        # seeded property fuzz targets; run.ts is the campaign runner
+verify/
+  lean/                 # Lean 4.35.0: FusionsVerify (proofs) + Oracle/Main.lean (fusions-lean-ref)
+  smt/                  # run_smt_suite.py -> proofs/*.smt2, model_pins.json (source pins)
+  diff/                 # lean_ts_diff.ts: production TS vs the Lean oracle on random vectors
+bench/                  # run.ts (benchmarks + parity gate), reference.ts (independent references)
+scripts/                # check-safety-audit.py (SAFETY.md linter), verify-all.sh (every gate)
+SAFETY.md               # the audited registry of every safety-relevant operation in src/
 ```
 
 There is no `Session`/`SessionStore`/`session.ts` and no `engine/` directory: durable
@@ -146,8 +184,10 @@ import { z } from "zod"; // zod v4 — schemas MUST be v4 (smithers reads schema
   const outs = await loadOutputs(api.db, api.tables, runId); // { <schemaKey>: Row[] }
   ```
   `src/outputs.ts` ALSO exposes a raw `bun:sqlite` reader (`readOutputs(dbPath, runId, table)`,
-  table = snake_case of the schema key, columns = schema fields + `run_id`/`node_id`/`iteration`);
-  `fusion.ts` uses it for the one-shot path. Either works — the barrel `loadOutputs` is simpler.
+  table = snake_case of the schema key). Its rows carry the snake_case COLUMN names
+  (`unique_insights`, not `uniqueInsights`) and every text column is JSON-decoded, so a row
+  read this way does not match a schema with a camelCase field and JSON-looking text is
+  rewritten. `fusion.ts` and the engine both read through `loadOutputs`; keep it that way.
 - **Cross-process approve/resume** — done **programmatically** (these ARE in the barrel), not by
   spawning the `smithers` CLI:
   - approve / deny: `approveNode(adapter, runId, nodeId, iteration, note?)` / `denyNode(...)`,
@@ -199,7 +239,7 @@ export default cli;
 → synthesizer `<Task output={outputs.finalAnswer}>` (reads judgment + responses).
 
 `fuse(config)` (programmatic wrapper) builds a `createSmithers({ panelResponse, judgment, finalAnswer })`
-workflow with one `<Fusion>`, runs via `runWorkflow` on a **temp dbPath**, reads outputs via `readOutputs`,
+workflow with one `<Fusion>`, runs via `runWorkflow` on a **temp dbPath**, reads outputs via `loadOutputs`,
 cleans up the temp db, returns `FuseResult = FusionResult & { status }` (`{ answer, judgment, panel, status }`).
 
 `fuse` must accept **injected agents** (the panel/judge/synth `AgentLike`s) so tests pass stubs. It may also

@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- `fuse()` / `fuseWith()` returned the empty judgment for every fusion. smithers stores `uniqueInsights` and `blindSpots` in snake_case columns; the raw row reader returned the column names, so the judge's row never matched the judgment schema and the fallback was used silently. Rows are now read through smithers' `loadOutputs`.
+- Answer text that was itself JSON was rewritten on the way back (`{ "a": 1 }` became `{"a":1}`, `"quoted"` lost its quotes). Answers are now returned verbatim.
+- A panelist that omitted the optional `confidence` was dropped from `FuseResult.panel` and from the judge prompt, because SQL NULL read back as `null`. The coercer now drops null-valued keys the field schema does not accept.
+- Panel ids could collide (`["a", "a", "a#2"]` produced two members named `a#2`). A repeated id now takes the first free `#n` suffix.
+- A model spec naming an inherited `Object.prototype` member (`constructor`, `toString`, `__proto__`) was treated as a provider, and as an object spec could return a non-agent. Dispatch tables now use own-key lookup.
+- `--session ../../x` created and read a run database outside the run directory. Run ids with a path separator or NUL are rejected; the CLI reports them as `SESSION_NOT_FOUND`.
+- `safeCoerce` threw a `TypeError` on a cyclic object or BigInt in a string field instead of returning `undefined`.
+- `--judge ""` was accepted as a model named `""`; a blank judge now falls back to the default judge.
+- Five CLI tests depended on the developer's real `~/.smithers` account registry and failed on a clean machine. The test suite now runs against an empty throwaway registry.
+
+### Added
+
+- Lean 4.35.0 proof suite (`verify/lean`) for the phase deriver, model routing, panel/judge defaults and call budgets, with an axiom audit and a `fusions-lean-ref` oracle executable.
+- Lean↔TypeScript differential fuzzer (`verify/diff/lean_ts_diff.ts`).
+- Fail-closed SMT-LIB2 suite (`verify/smt`) with source pins (`model_pins.json`).
+- `SAFETY.md` and the zero-drift linter `scripts/check-safety-audit.py`.
+- Property fuzz targets (`test/fuzz`) for the engine, JSON coercion, routing, the SQL boundary, CLI argv and the fusion runtime.
+- Benchmarks with a zero-tolerance parity gate (`bench`).
+- `verify.yml`, `fuzz.yml` and `uphill.yml` workflows, Uphill metrics, and `scripts/verify-all.sh`.
+
 ## 0.1.0 - 2026-06-16
 
 ### Added

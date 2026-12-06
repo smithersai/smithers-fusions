@@ -16,3 +16,11 @@ coverage
 .env
 .env.*
 !.env.example
+
+# Lean build output (verify/lean) and Python caches
+.lake
+__pycache__
+
+# Uphill report output and benchmark result dumps
+.uphill/
+bench-results.json

@@ -4,13 +4,12 @@ import { mkdirSync, rmSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { createSmithers, runWorkflow, SmithersErrorInstance } from "smithers-orchestrator";
+import { createSmithers, loadOutputs, runWorkflow, SmithersErrorInstance } from "smithers-orchestrator";
 import { jsx as rawJsx, jsxs as rawJsxs } from "smithers-orchestrator/jsx-runtime";
 import type { z } from "zod";
 import { buildPanel, defaultJudge, resolveAgent, resolveModelSpec } from "./agents";
 import { coerceToSchema, safeCoerce } from "./coerce";
 import { FusionError } from "./errors";
-import { readLatest, readOutputs, tableNameFor } from "./outputs";
 import { judgePrompt } from "./prompts/judge";
 import { panelistPrompt } from "./prompts/panelist";
 import { synthesizePrompt } from "./prompts/synthesize";
@@ -274,9 +273,16 @@ export async function fuseWith<TSchema extends z.ZodObject<any>>(
   let judgmentRow: Record<string, unknown> | undefined;
   let outputRow: Record<string, unknown> | undefined;
   try {
-    panelRows = sortPanelRowsByInputOrder(readOutputs(dbPath, runId, tableNameFor("panelResponse")), input.panel);
-    judgmentRow = readLatest(dbPath, runId, tableNameFor("judgment"));
-    outputRow = readLatest(dbPath, runId, tableNameFor("synthesis"));
+    // Read through smithers' own `loadOutputs`, which returns rows keyed by the
+    // SCHEMA field names and decoded by column type. A raw `SELECT *` returns
+    // the snake_case column names instead (`unique_insights`, `blind_spots`), so
+    // a judgment row never matched its schema and every fusion silently fell
+    // back to the empty judgment; it also JSON-parsed every text column, which
+    // rewrote an answer that was itself JSON text (`{ "a": 1 }` -> `{"a":1}`).
+    const outs = await loadRunOutputs(kit, runId);
+    panelRows = sortPanelRowsByInputOrder(outs.panelResponse ?? [], input.panel);
+    judgmentRow = outs.judgment?.at(-1);
+    outputRow = outs.synthesis?.at(-1);
   } finally {
     // Close the smithers write connection. createSmithers opens a bun:sqlite
     // handle (and registers a process "exit" closer) but exposes no close(), so
@@ -323,6 +329,13 @@ export async function fuseWith<TSchema extends z.ZodObject<any>>(
     panel,
     status: res.status as RunStatus,
   };
+}
+
+type RunOutputs = Record<string, Record<string, unknown>[] | undefined>;
+
+async function loadRunOutputs(kit: unknown, runId: string): Promise<RunOutputs> {
+  const { db, tables } = kit as { db: unknown; tables: unknown };
+  return (await loadOutputs(db as never, tables as never, runId)) as RunOutputs;
 }
 
 function outputSchemaFromArgs(args: unknown): SchemaLike | undefined {

@@ -18,6 +18,7 @@ Built on [smithers](https://smithers.sh) (durable workflow runtime) and
 - [Configuration](#configuration)
 - [Programmatic API](#programmatic-api)
 - [How it works](#how-it-works)
+- [Verification, testing, safety audit and benchmarks](#verification-testing-safety-audit-and-benchmarks)
 - [How `smithers-fusions` fits in the Smithers stack](#how-smithers-fusions-fits-in-the-smithers-stack)
 
 ## What is a fusion?
@@ -253,6 +254,58 @@ Use `fuse()` for direct `PanelMember` control or `fuseWith()` to validate the sy
   supports — chosen with `--panel` / `--judge`. No hosted router, no special key.
 - **CLI, skill, and MCP packaging come from [incur](https://github.com/wevm/incur):**
   token-efficient output, on-demand skill loading, built-in MCP.
+
+## Verification, testing, safety audit and benchmarks
+
+The decision logic that can strand a run, bill the wrong backend or return unvalidated
+model output is proved, pinned to the source, fuzzed and audited. One command runs every
+gate:
+
+```sh
+bash scripts/verify-all.sh --mutations   # needs bun, python3, z3, lean (elan)
+```
+
+Every number below is copied from one run of that command in a 4-vCPU Linux container
+(bun 1.4.4, Lean 4.35.0, Z3 4.8.12) on 2026-12-06. All 20 gates passed.
+
+| Layer | What it checks | Measured |
+| --- | --- | --- |
+| **Lean 4** ([`verify/lean`](verify/lean)) | The phase deriver, model routing, panel/judge defaults and call budgets, as models proved for every input: `done` implies LGTM, a spent budget is never success, approve always moves past the gate, deny always stops, no key-billed backend without an explicit `<provider>:<model>`. | 4 proof modules, **73 theorems**, 0 `sorry`, 0 `axiom`, 0 warnings; 44 headline theorems pass the `#audit_proof` axiom audit |
+| **Lean↔TS differential** ([`verify/diff`](verify/diff)) | The production TypeScript and the proved Lean model (`fusions-lean-ref`) answer identically on random inputs. This is what ties the theorems to the shipped code. | **420,000 vectors**, 0 mismatches |
+| **SMT-LIB2 on Z3** ([`verify/smt`](verify/smt)) | The engine against the pipeline it drives, with the 16-iteration review loop fully unrolled: the pending gate is always rendered and undecided, `needsResume` always has a task to run, terminal means nothing is left. Plus routing, budgets, the SQL table-name guard and the schema fail-fast wrapper. | **23 proofs** + 12 vacuity checks, 35/35 solved |
+| **Source pins** ([`model_pins.json`](verify/smt/model_pins.json)) | Each SMT model cites the exact source span it transcribes. Editing that span fails CI until the model is re-reviewed. | **25 pinned spans** |
+| **Property fuzzing** ([`test/fuzz`](test/fuzz)) | Hostile CLI argv, mangled and adversarial JSON, hostile model specs, SQL-boundary input, random walks of the durable run, and a real smithers fusion with misbehaving agents. | 6 targets, **186,040 inputs**, 15,734,314 property checks, 0 failures |
+| **Tests** (`bun test`) | Unit tests with stub agents and integration tests on the real smithers runtime, including across separate OS processes. | **179 pass**, 0 fail |
+| **Safety audit** ([`SAFETY.md`](SAFETY.md)) | Every file write, SQLite call, env read, API-key use, agent construction, type escape and swallowed error in `src/`, each with a proof tier and an argument. [`check-safety-audit.py`](scripts/check-safety-audit.py) fails on any drift. | **40 scopes**, 95 operations, 0 drift |
+| **Fail-closed checks** | The gates are themselves tested: a mutated pin, source drift, a hand-edited proof, a false claim, a deriver bug, a routing bug, an unaudited operation and a wrong benchmark answer must each be rejected. | **9 of 9** mutations rejected |
+
+Building these found and fixed eight defects, listed in [`SAFETY.md`](SAFETY.md#3-findings-and-remediations).
+The largest: `fuse()` returned an empty judgment for every fusion.
+
+What the proofs do not cover: they are proofs about models of the code, connected to the
+code by pins and differential fuzzing, not a proof of the TypeScript itself. Object-form
+model specs and the JSON coercer are fuzzed, not proved. The call and time budgets assume
+smithers honors `retries` and `timeoutMs`.
+
+### Benchmarks
+
+`bun bench/run.ts` refuses to print a timing unless every benchmarked function agrees
+with an independent reference on its whole corpus (12,042 comparisons, 0 mismatches,
+tolerance 0). Samples are interleaved across benchmarks; 30 warm rounds.
+
+| Benchmark | Cold | Median | p95 | p99 | IQR |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `deriveStateFromOutputs`, all 16 iterations spent | 39.65 µs | 28.89 µs | 35.54 µs | 37.76 µs | 3.89 µs |
+| `resolveModelSpec`, mixed string specs | 410.9 ns | 302.8 ns | 348.6 ns | 448.9 ns | 38.3 ns |
+| `assignPanelIds`, 8 colliding ids | 1.33 µs | 1.12 µs | 1.45 µs | 1.67 µs | 245.2 ns |
+| `tableNameFor`, camelCase keys | 535.0 ns | 436.8 ns | 554.1 ns | 591.0 ns | 94.7 ns |
+| `coerceToSchema`, already valid | 1.93 µs | 537.5 ns | 656.6 ns | 681.6 ns | 86.0 ns |
+| `coerceToSchema`, double-encoded answer | 2.83 µs | 1.47 µs | 1.96 µs | 3.75 µs | 225.9 ns |
+| `coerceToSchema`, judgment with JSON-string fields | 15.85 µs | 15.80 µs | 18.73 µs | 19.56 µs | 2.34 µs |
+| `fuse`, 3 stub panelists on the real smithers runtime | 608.86 ms | 269.76 ms | 277.99 ms | 280.21 ms | 4.75 ms |
+
+The `fuse` row is orchestration overhead only (stub agents answer instantly): about
+270 ms per fusion on top of the model calls. Method and caveats: [`bench/README.md`](bench/README.md).
 
 ## How `smithers-fusions` fits in the Smithers stack
 

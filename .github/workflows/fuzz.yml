@@ -1,0 +1,80 @@
+name: Continuous Fuzzing
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Nightly deep campaign at 03:00 UTC
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: 'Campaign scale (1 = full iteration counts in test/fuzz/*.fuzz.ts)'
+        required: false
+        default: '1'
+      seed:
+        description: 'PRNG seed'
+        required: false
+        default: '1'
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  property-fuzz:
+    name: Adversarial property fuzzing (CLI, JSON, routing, SQL, engine, fusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.0
+      - run: bun install --frozen-lockfile
+
+      # Pull requests and pushes: a fixed-seed smoke campaign.
+      - name: Smoke campaign
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        run: bun test/fuzz/run.ts --scale 0.1 --seed 1
+
+      # Nightly: full scale, with a seed that changes every night so coverage accumulates.
+      - name: Nightly campaign
+        if: github.event_name == 'schedule'
+        run: bun test/fuzz/run.ts --scale 1 --seed "$(date -u +%Y%m%d)"
+
+      - name: Manual campaign
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          FUZZ_SCALE: ${{ inputs.scale }}
+          FUZZ_SEED: ${{ inputs.seed }}
+        run: bun test/fuzz/run.ts
+
+  differential-fuzz:
+    name: Lean<->TS differential fuzzing (nightly depth)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build the Lean oracle
+        working-directory: verify/lean
+        run: lake build
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.0
+      - run: bun install --frozen-lockfile
+      - name: Differential campaign
+        run: bun verify/diff/lean_ts_diff.ts --iters 500000 --seed "$(date -u +%Y%m%d)"

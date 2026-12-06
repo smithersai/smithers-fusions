@@ -1,0 +1,49 @@
+# Each measurement's `baseline`, the size, count, or check `uphill --update` accepted, and its
+# `target`. Edit a target here, and each run reports what changed since the baseline.
+
+safety:
+  safety-audit:
+    "*": { baseline: pass }
+  ts-no-suppressions:
+    "*": { baseline: pass }
+  public-apis-only:
+    "*": { baseline: pass }
+  ts-any-escapes:
+    "*": { baseline: 0, target: 0 }
+    src/fusion.ts: { baseline: 3 }
+
+verification:
+  lean-no-sorry:
+    "*": { baseline: pass }
+  lean-theorems: { baseline: 73, target: 80 }
+  smt-proofs: { baseline: 23, target: 30 }
+  smt-source-pins: { baseline: 25, target: 30 }
+  fuzz-targets: { baseline: 6, target: 8 }
+  unit-test-coverage: { baseline: 100, target: 100 }
+
+footprint:
+  file-lines:
+    "*": { target: 400 }
+    src/agents.ts: { baseline: 310 }
+    src/bin.ts: { baseline: 18 }
+    src/cli.ts: { baseline: 485 }
+    src/coerce.ts: { baseline: 234 }
+    src/engine.ts: { baseline: 323 }
+    src/errors.ts: { baseline: 22 }
+    src/fusion.ts: { baseline: 429 }
+    src/index.ts: { baseline: 55 }
+    src/outputs.ts: { baseline: 61 }
+    src/pipeline.ts: { baseline: 212 }
+    src/schemas.ts: { baseline: 80 }
+    src/types.ts: { baseline: 91 }
+    src/prompts/fix.ts: { baseline: 19 }
+    src/prompts/implement.ts: { baseline: 13 }
+    src/prompts/judge.ts: { baseline: 27 }
+    src/prompts/panelist.ts: { baseline: 10 }
+    src/prompts/plan.ts: { baseline: 8 }
+    src/prompts/review.ts: { baseline: 16 }
+    src/prompts/synthesize.ts: { baseline: 21 }
+
+documentation:
+  broken-links:
+    "*": { baseline: pass }

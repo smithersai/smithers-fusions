@@ -71,6 +71,7 @@ export class SmithersFusionsEngine {
   }
 
   dbPathFor(runId: string): string {
+    assertSafeRunId(runId);
     return join(this.dir, `${runId}.db`);
   }
 
@@ -192,6 +193,20 @@ export class SmithersFusionsEngine {
     } finally {
       this.closeApi(api);
     }
+  }
+}
+
+/**
+ * A run id names the durable db file `<dir>/<runId>.db`. An id with a path
+ * separator would escape `dir` (`--session ../../x` created and read a database
+ * outside the run directory), so every path derived from a run id goes through
+ * this guard first.
+ */
+export function assertSafeRunId(runId: string): void {
+  if (typeof runId !== "string" || runId.length === 0 || /[/\\\0]/.test(runId)) {
+    throw new Error(
+      `Invalid run id ${JSON.stringify(runId)}: a run id must be non-empty and contain no path separator or NUL.`,
+    );
   }
 }
 

@@ -1,0 +1,76 @@
+# .agents/uphill/uphill.yaml — Continuous metrics and hill climbing for smithersai/smithers-fusions.
+# Scripts run from the repository root and append metric lines to $UPHILL_METRICS.
+
+safety:
+  title: Safety & Boundaries
+  description: Safety audit coverage and the hard rules from AGENTS.md for production TypeScript in src/.
+  run: bun .agents/uphill/metrics/safety.ts
+  # SAFETY.md must list every file-system, SQLite, env, secret, cast and durable-state operation in src/ with an exact signature.
+  safety-audit:
+    description: Keep SAFETY.md in exact agreement with src/ (python3 scripts/check-safety-audit.py reports 0 drift, 0 unaudited, 0 stale).
+    weight: 3
+  # Type-checker suppressions hide exactly the defects strict mode exists to catch.
+  ts-no-suppressions:
+    description: Never use @ts-ignore, @ts-expect-error, @ts-nocheck or eslint-disable in production src/**/*.ts.
+    weight: 2
+  # AGENTS.md golden rule: published consumers only have the public smithers barrel.
+  public-apis-only:
+    description: Import only the public smithers-orchestrator barrel and @smithers-orchestrator/accounts in src/**/*.ts; never an internal subpackage.
+    weight: 2
+  # Count of `any` type escapes per production file; each one is also an audited `cast` in SAFETY.md.
+  ts-any-escapes:
+    description: Remove `as any`, `: any` and `<any>` from production src/**/*.ts; narrow with unknown and a type guard instead.
+    poor: 4
+
+verification:
+  title: Verification & Tests
+  description: Formal proofs (Lean 4 and SMT-LIB2), source pins, fuzz targets and unit-test coverage.
+  run: bun .agents/uphill/metrics/verification.ts
+  # Every Lean 4 file in verify/lean/ must be free of `sorry` and unproved `axiom` declarations.
+  lean-no-sorry:
+    description: Never commit `sorry` or an `axiom` declaration in verify/lean/**/*.lean; close every proof.
+    weight: 3
+  # Count of proved Lean 4 theorems in verify/lean/.
+  lean-theorems:
+    description: Add Lean 4 theorems in verify/lean/ for the phase deriver, routing, panel defaults and budgets.
+    better: higher
+    poor: 30
+  # Count of SMT-LIB2 proofs in verify/smt/proofs/ (vacuity companions excluded).
+  smt-proofs:
+    description: Add source-pinned SMT-LIB2 proofs in verify/smt/proofs/ for decision logic and guards.
+    better: higher
+    poor: 10
+  # Count of production source spans hashed in verify/smt/model_pins.json.
+  smt-source-pins:
+    description: Pin every modeled function and constant in verify/smt/model_pins.json so source drift fails CI.
+    better: higher
+    poor: 10
+  # Count of fuzz targets registered in test/fuzz/targets.ts.
+  fuzz-targets:
+    description: Add a fuzz target in test/fuzz/ for every boundary that takes untrusted input.
+    better: higher
+    poor: 3
+  # Share (%) of production modules in src/ with a same-named unit test in test/unit/.
+  unit-test-coverage:
+    description: Give every production module src/<name>.ts a unit test file test/unit/<name>.test.ts.
+    better: higher
+    poor: 60
+    weight: 1.5
+
+footprint:
+  title: Footprint & Modularity
+  description: Keep modules small enough to audit (AGENTS.md: keep modules small and individually unit-tested).
+  run: bun .agents/uphill/metrics/footprint.ts
+  # Lines per production TypeScript file.
+  file-lines:
+    description: Keep each production file in src/ under 400 lines; split a module that grows past it.
+    poor: 600
+
+documentation:
+  title: Documentation
+  description: Link integrity of the root Markdown files.
+  run: bun .agents/uphill/metrics/documentation.ts
+  # Every relative link in a root Markdown file must point at a file that exists.
+  broken-links:
+    description: Fix broken relative links in README.md, AGENTS.md, SAFETY.md, SKILL.md and CHANGELOG.md.
+    weight: 2

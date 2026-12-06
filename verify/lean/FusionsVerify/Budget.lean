@@ -1,0 +1,76 @@
+import FusionsVerify.Phase
+import FusionsVerify.Panel
+
+/-!
+# Worst-case call and time budgets
+
+smithers-fusions has no cost or latency *scoring*: it does not rank models by
+price or speed. What it does bound is how much a run can spend. `fuseWith` and
+`buildPipeline` give every task `retries` (default `DEFAULT_RETRIES`) and
+`timeoutMs` (default `DEFAULT_TIMEOUT_MS`) because smithers' own default is
+unbounded retries. These theorems turn those constants into ceilings.
+
+Assumption (smithers semantics, not proved here): a task with `retries = r` runs
+at most `r + 1` attempts and each attempt is cut off at `timeoutMs`. Retry
+backoff delays inserted by the scheduler are not counted.
+-/
+
+namespace Fusions
+
+/-- `DEFAULT_RETRIES` (`src/fusion.ts`). -/
+def defaultRetries : Nat := 2
+/-- `DEFAULT_TIMEOUT_MS` (`src/fusion.ts`). -/
+def defaultTimeoutMs : Nat := 600000
+
+/-- Attempts of one task. -/
+def attempts (retries : Nat) : Nat := retries + 1
+
+/-- Tasks of one fusion: `panel` panelists, a judge, a synthesizer. -/
+def fusionTasks (panel : Nat) : Nat := panel + 2
+
+/-- Model calls of one fusion in the worst case. -/
+def fusionCalls (panel retries : Nat) : Nat := fusionTasks panel * attempts retries
+
+/-- Agent wall-clock of one fusion in the worst case. The panel runs with
+`maxConcurrency = panel.length`, so it costs one task's worth of time. -/
+def fusionMs (retries timeoutMs : Nat) : Nat := 3 * attempts retries * timeoutMs
+
+/-- Fusions in one durable run: plan, implement, then `max` review/fix pairs. -/
+def pipelineFusions (max : Nat) : Nat := 2 + 2 * max
+
+/-- A default fusion makes at most 21 model calls. -/
+theorem default_fusion_calls (panel : Nat) (h : panel ≤ maxDefaultPanel) :
+    fusionCalls panel defaultRetries ≤ 21 := by
+  simp only [fusionCalls, fusionTasks, attempts, defaultRetries, maxDefaultPanel] at *
+  omega
+
+/-- More panelists or more retries never make a fusion cheaper. -/
+theorem fusionCalls_mono (p p' r r' : Nat) (hp : p ≤ p') (hr : r ≤ r') :
+    fusionCalls p r ≤ fusionCalls p' r' := by
+  simp only [fusionCalls, fusionTasks, attempts]
+  exact Nat.mul_le_mul (by omega) (by omega)
+
+/-- A default durable run makes at most 34 fusions and 714 model calls. -/
+theorem default_pipeline_calls (panel : Nat) (h : panel ≤ maxDefaultPanel) :
+    pipelineFusions maxReviewIterations = 34 ∧
+      pipelineFusions maxReviewIterations * fusionCalls panel defaultRetries ≤ 714 := by
+  have hc := default_fusion_calls panel h
+  refine ⟨rfl, ?_⟩
+  have h34 : pipelineFusions maxReviewIterations = 34 := rfl
+  rw [h34]
+  omega
+
+/-- Worst-case agent time: 90 minutes per fusion, 51 hours per durable run,
+far inside JavaScript's exact-integer range (2^53). -/
+theorem default_time_budget :
+    fusionMs defaultRetries defaultTimeoutMs = 5400000 ∧
+      pipelineFusions maxReviewIterations * fusionMs defaultRetries defaultTimeoutMs = 183600000 ∧
+      183600000 < 2 ^ 53 := by
+  decide
+
+/-- The derived review iteration never leaves the budget the call bound assumes. -/
+theorem iteration_within_budget (real : Option Status) (o : Outs) :
+    (derive maxReviewIterations real o).iteration ≤ maxReviewIterations :=
+  derive_iteration_le maxReviewIterations real o
+
+end Fusions

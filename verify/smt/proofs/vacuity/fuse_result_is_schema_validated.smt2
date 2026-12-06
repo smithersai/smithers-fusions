@@ -1,0 +1,46 @@
+;; ==========================================================================
+;; Theorem : fuse_result_is_schema_validated  [VACUITY CHECK]
+;; Suite   : verify/smt/run_smt_suite.py (generated; do not edit by hand)
+;; Claim   :
+;;   fuseWith returns only when the synthesizer row exists and coerces to the requested
+;;   schema; otherwise it throws FusionError. A returned result therefore always carries
+;;   a schema-valid output, a schema-valid judgment (the judge's, or the empty fallback),
+;;   and only schema-valid panel rows. Failed panelists and a failed judge degrade the
+;;   result; a failed synthesizer never does so silently.
+;; Notes   :
+;;   A decision-table transcription: its value is the source pin on fuseWith and the coercers.
+;; Models  :
+;;   src/fusion.ts::fuseWith  (pinned in verify/smt/model_pins.json)
+;;   src/coerce.ts::coerceToSchema  (pinned in verify/smt/model_pins.json)
+;;   src/coerce.ts::safeCoerce  (pinned in verify/smt/model_pins.json)
+;; Method  : assert the hypotheses only. `sat` shows they are jointly satisfiable,
+;;           so the main proof is not vacuous.
+;; Expect  : sat
+;; ==========================================================================
+(set-info :status sat)
+(set-logic QF_LIA)
+
+; --- src/fusion.ts fuseWith (after the run) ---
+(declare-const outputRow Bool)        ; loadOutputs(...).synthesis.at(-1) !== undefined
+(declare-const outputCoerces Bool)    ; coerceToSchema(schema, outputRow) does not throw
+(declare-const outputValid Bool)      ; the schema accepts the value coerceToSchema returned
+(declare-const judgmentRow Bool)      ; loadOutputs(...).judgment.at(-1) !== undefined
+(declare-const judgmentRecovers Bool) ; safeCoerce(judgment, row) !== undefined
+(declare-const judgmentValid Bool)    ; the judgment schema accepts the recovered row
+(declare-const emptyJudgmentValid Bool)
+(declare-const panelRowRecovers Bool) ; safeCoerce(panelResponse, row) !== undefined, for an arbitrary row
+(declare-const panelRowValid Bool)
+(define-fun returns () Bool (and outputRow outputCoerces))
+(define-fun throwsFusionError () Bool (not returns))
+(define-fun usesJudgeRow () Bool (and judgmentRow judgmentRecovers))
+(define-fun resultJudgmentValid () Bool (ite usesJudgeRow judgmentValid emptyJudgmentValid))
+(define-fun panelRowKept () Bool panelRowRecovers)
+
+; hypothesis: coerceToSchema returns schema-valid data or throws
+(assert (=> outputCoerces outputValid))
+; hypothesis: safeCoerce returns schema-valid data or undefined
+(assert (and (=> judgmentRecovers judgmentValid) (=> panelRowRecovers panelRowValid)))
+; hypothesis: the empty judgment satisfies the judgment schema (test/unit/schemas.test.ts)
+(assert emptyJudgmentValid)
+
+(check-sat)

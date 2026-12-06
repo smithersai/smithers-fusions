@@ -35,6 +35,18 @@ const REGISTER_HINT =
 
 type AgentCtor = new (opts: Record<string, unknown>) => AgentLike;
 
+/**
+ * Own-property table lookup. The dispatch tables below are plain object
+ * literals, so a bare `table[key]` also answers for inherited
+ * `Object.prototype` members: `PROVIDER_KEYWORDS["constructor"]` is the
+ * `Object` function, and `new SUBSCRIPTION_CLASSES["constructor"](opts)` returns
+ * the options object itself instead of an agent. Every table lookup keyed by
+ * caller-supplied text goes through here.
+ */
+function own<T>(table: Record<string, T>, key: unknown): T | undefined {
+  return typeof key === "string" && Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
 // Subscription harnesses: a model spec that names one of these (by provider or
 // by a registered account) spawns the local CLI you're already logged into.
 const SUBSCRIPTION_CLASSES: Record<string, AgentCtor> = {
@@ -113,7 +125,7 @@ export function resolveAgent(spec: ModelSpec, env: NodeJS.ProcessEnv = process.e
 
 /** Construct a subscription/API agent from a registered smithers account. */
 export function createAgentFromAccount(account: Account, opts?: { model?: string }): AgentLike {
-  const Ctor = ACCOUNT_CLASSES[account.provider];
+  const Ctor = own(ACCOUNT_CLASSES, account.provider);
   if (!Ctor) throw new Error(`Unsupported account provider: ${account.provider}`);
   const model = opts?.model ?? account.model;
   const o: Record<string, unknown> = { cwd: process.cwd() };
@@ -124,13 +136,25 @@ export function createAgentFromAccount(account: Account, opts?: { model?: string
   return new Ctor(o);
 }
 
+/**
+ * Panel ids are the smithers task ids of a fusion (`panelist-<id>`), so they
+ * must be pairwise distinct. A repeated spec gets a `#n` suffix; the suffix is
+ * the smallest n >= 2 not already taken, so a spec that literally spells a
+ * generated id (`["a", "a", "a#2"]`) cannot collide with it.
+ */
 export function buildPanel(config: FusionConfig): PanelMember[] {
-  const counts = new Map<string, number>();
-  return config.panel.map((spec) => {
-    const baseId = resolveModelSpec(spec).id;
-    const n = (counts.get(baseId) ?? 0) + 1;
-    counts.set(baseId, n);
-    return { id: n === 1 ? baseId : `${baseId}#${n}`, spec, agent: resolveAgent(spec, config.env) };
+  const ids = assignPanelIds(config.panel.map((spec) => resolveModelSpec(spec).id));
+  return config.panel.map((spec, i) => ({ id: ids[i]!, spec, agent: resolveAgent(spec, config.env) }));
+}
+
+/** Pure id assignment behind {@link buildPanel}: distinct ids, input order kept. */
+export function assignPanelIds(baseIds: readonly string[]): string[] {
+  const used = new Set<string>();
+  return baseIds.map((baseId) => {
+    let id = baseId;
+    for (let n = 2; used.has(id); n++) id = `${baseId}#${n}`;
+    used.add(id);
+    return id;
   });
 }
 
@@ -177,7 +201,7 @@ function agentFromNormalized(n: NormalizedModelSpec, env: NodeJS.ProcessEnv): Ag
 
   // 2. A subscription harness, named by provider — prefer a registered account
   //    of that provider, else spawn the CLI in its default config dir.
-  const SubCtor = SUBSCRIPTION_CLASSES[provider];
+  const SubCtor = own(SUBSCRIPTION_CLASSES, provider);
   if (SubCtor) {
     const account = listAccounts(env).find((a) => a.provider === provider);
     if (account) return createAgentFromAccount(account, { model: n.model });
@@ -244,12 +268,12 @@ function parseSpecString(spec: string): NormalizedModelSpec {
   if (colon !== -1) {
     const head = spec.slice(0, colon);
     const model = spec.slice(colon + 1);
-    const provider = PROVIDER_KEYWORDS[head];
+    const provider = own(PROVIDER_KEYWORDS, head);
     if (provider) return { id: spec, provider, model };
     // e.g. "myaccount:opus" — a registered account with a model override.
     return { id: spec, account: head, model };
   }
-  const provider = PROVIDER_KEYWORDS[spec];
+  const provider = own(PROVIDER_KEYWORDS, spec);
   if (provider) return { id: spec, provider };
   return { id: spec, account: spec };
 }

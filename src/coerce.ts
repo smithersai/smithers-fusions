@@ -12,6 +12,9 @@ import type { z } from "zod";
  *     (`{ answer: "{\"answer\":\"…\",\"caveats\":[]}", caveats: [] }`);
  *   - individual object/array fields arrive as JSON strings.
  *
+ * A row read back from the durable store adds one more: an optional field that
+ * was absent is stored as SQL NULL and arrives as `null`.
+ *
  * This walks those recovery cases and returns the first variant that validates.
  * It only ever returns data that passes `schema` — it never fabricates fields.
  */
@@ -76,53 +79,76 @@ function tryCoerce<T>(schema: z.ZodType<T>, value: unknown): CoerceResult<T> {
     }
   }
 
-  // 3. Already valid as-is.
-  const direct = schema.safeParse(candidate);
-  if (direct.success) return { ok: true, data: direct.data };
+  // Steps 3-5 on one candidate shape.
+  const attempt = (c: unknown): CoerceResult<T> | undefined => {
+    // 3. Already valid as-is.
+    const direct = schema.safeParse(c);
+    if (direct.success) return { ok: true, data: direct.data };
 
-  // 4. Individual fields arrived as JSON strings — parse them, then validate.
-  if (isPlainObject(candidate)) {
-    let changed = false;
-    const fixed: Record<string, unknown> = {};
-    for (const [key, field] of Object.entries(candidate)) {
-      if (typeof field === "string") {
-        const parsed = tryJson(field);
-        if (parsed !== undefined && typeof parsed === "object" && parsed !== null) {
-          fixed[key] = parsed;
-          changed = true;
-          continue;
-        }
-      }
-      fixed[key] = field;
-    }
-    if (changed) {
-      const r = schema.safeParse(fixed);
-      if (r.success) return { ok: true, data: r.data };
-    }
-  }
-
-  // 5. The inverse of step 4: a field the schema declares as a string arrived as
-  //    an object/array. This is what `outputs.parseJsonLike` does to a column
-  //    whose value is legitimately JSON text (e.g. an `answer` that is itself a
-  //    JSON snippet) — it eagerly parses it to an object. Re-stringify those
-  //    fields so the schema's string requirement is satisfied again.
-  if (isPlainObject(candidate)) {
-    const stringKeys = stringFieldKeys(schema);
-    if (stringKeys.size > 0) {
+    // 4. Individual fields arrived as JSON strings — parse them, then validate.
+    if (isPlainObject(c)) {
       let changed = false;
       const fixed: Record<string, unknown> = {};
-      for (const [key, field] of Object.entries(candidate)) {
-        if (stringKeys.has(key) && (isPlainObject(field) || Array.isArray(field))) {
-          fixed[key] = JSON.stringify(field);
-          changed = true;
-        } else {
-          fixed[key] = field;
+      for (const [key, field] of Object.entries(c)) {
+        if (typeof field === "string") {
+          const parsed = tryJson(field);
+          if (parsed !== undefined && typeof parsed === "object" && parsed !== null) {
+            fixed[key] = parsed;
+            changed = true;
+            continue;
+          }
         }
+        fixed[key] = field;
       }
       if (changed) {
         const r = schema.safeParse(fixed);
         if (r.success) return { ok: true, data: r.data };
       }
+    }
+
+    // 5. The inverse of step 4: a field the schema declares as a string arrived as
+    //    an object/array. This is what `outputs.parseJsonLike` does to a column
+    //    whose value is legitimately JSON text (e.g. an `answer` that is itself a
+    //    JSON snippet) — it eagerly parses it to an object. Re-stringify those
+    //    fields so the schema's string requirement is satisfied again.
+    if (isPlainObject(c)) {
+      const stringKeys = stringFieldKeys(schema);
+      if (stringKeys.size > 0) {
+        let changed = false;
+        const fixed: Record<string, unknown> = {};
+        for (const [key, field] of Object.entries(c)) {
+          const text =
+            stringKeys.has(key) && (isPlainObject(field) || Array.isArray(field)) ? tryStringify(field) : undefined;
+          if (text !== undefined) {
+            fixed[key] = text;
+            changed = true;
+          } else {
+            fixed[key] = field;
+          }
+        }
+        if (changed) {
+          const r = schema.safeParse(fixed);
+          if (r.success) return { ok: true, data: r.data };
+        }
+      }
+    }
+
+    return undefined;
+  };
+
+  const recovered = attempt(candidate);
+  if (recovered) return recovered;
+
+  // 6. A persisted row encodes an ABSENT optional field as SQL NULL, which reads
+  //    back as `null`; `z.string().optional()` rejects `null`. Drop null-valued
+  //    keys and try steps 3-5 again. A null the field's own schema accepts
+  //    (`.nullable()`) is real data and is kept.
+  if (isPlainObject(candidate)) {
+    const shape = objectShape(schema);
+    const entries = Object.entries(candidate).filter(([key, field]) => field !== null || acceptsNull(shape?.[key]));
+    if (entries.length !== Object.keys(candidate).length) {
+      const withoutNulls = attempt(Object.fromEntries(entries));
+      if (withoutNulls) return withoutNulls;
     }
   }
 
@@ -140,6 +166,12 @@ function isEmptyish(value: unknown): boolean {
 /** The zod v4 object shape (`_zod.def.shape`), or undefined for non-objects. */
 function objectShape(schema: z.ZodType<unknown>): Record<string, unknown> | undefined {
   return (schema as { _zod?: { def?: { shape?: Record<string, unknown> } } })._zod?.def?.shape;
+}
+
+/** True when a field schema validates `null` (e.g. `.nullable()`). */
+function acceptsNull(field: unknown): boolean {
+  const candidate = field as { safeParse?: (value: unknown) => { success: boolean } } | undefined;
+  return typeof candidate?.safeParse === "function" && candidate.safeParse(null).success;
 }
 
 /** All declared field keys; empty for non-object schemas. */
@@ -170,6 +202,19 @@ function isStringSchema(field: unknown): boolean {
     def = (def.innerType as { _zod?: { def?: { type?: string; innerType?: unknown } } })._zod?.def;
   }
   return def?.type === "string";
+}
+
+/**
+ * `JSON.stringify` that reports failure instead of throwing. A cyclic object or
+ * a BigInt makes `JSON.stringify` throw a TypeError; without this, `safeCoerce`
+ * (documented to return `undefined`, never throw) threw on such a field.
+ */
+function tryStringify(value: unknown): string | undefined {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return undefined;
+  }
 }
 
 function tryJson(value: string): unknown {

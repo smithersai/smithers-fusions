@@ -1,0 +1,13 @@
+name = "FusionsVerify"
+version = "0.1.0"
+defaultTargets = ["FusionsVerify", "fusions-lean-ref"]
+
+# Machine-checked models of smithers-fusions' pure decision logic
+# (phase derivation, model routing, panel/judge fallback, call budgets).
+[[lean_lib]]
+name = "FusionsVerify"
+
+# Streaming differential-fuzz oracle: `lake exe fusions-lean-ref`.
+[[lean_exe]]
+name = "fusions-lean-ref"
+root = "Oracle.Main"

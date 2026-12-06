@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { accountsFilePath } from "@smithers-orchestrator/accounts";
 import {
+  assignPanelIds,
   buildPanel,
   createAgentFromAccount,
   defaultJudge,
@@ -260,6 +261,51 @@ describe("defaultJudge fallback chain", () => {
       expect(defaultPanel(kimiEnv)).toEqual(["kimi-only"]);
     } finally {
       rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("panel id uniqueness (regression: literal `#n` collided with a generated suffix)", () => {
+  test("a spec that spells a generated id does not collide with it", () => {
+    // Before the fix this returned ["a", "a#2", "a#2"]: two smithers tasks named
+    // `panelist-a#2` in one fusion.
+    expect(assignPanelIds(["a", "a", "a#2"])).toEqual(["a", "a#2", "a#2#2"]);
+    expect(assignPanelIds(["a#2", "a", "a"])).toEqual(["a#2", "a", "a#3"]);
+  });
+
+  test("plain duplicates keep the documented `#n` numbering", () => {
+    expect(assignPanelIds(["a", "a", "a", "b"])).toEqual(["a", "a#2", "a#3", "b"]);
+    expect(assignPanelIds([])).toEqual([]);
+  });
+
+  test("buildPanel ids are pairwise distinct for a colliding panel", () => {
+    const agent = (id: string): AgentLike => ({ id, async generate() { return { output: {} }; } });
+    const ids = buildPanel({ panel: [agent("a"), agent("a"), agent("a#2"), "codex-1", "codex-1"], env }).map((m) => m.id);
+    expect(ids).toEqual(["a", "a#2", "a#2#2", "codex-1", "codex-1#2"]);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("Object.prototype keys are not providers (regression)", () => {
+  const inherited = ["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__"];
+
+  test("a bare inherited key parses as an account label, not a provider", () => {
+    // Before the fix `PROVIDER_KEYWORDS["constructor"]` was the Object function,
+    // so the spec normalized to `{ provider: [Function: Object] }`.
+    for (const key of inherited) {
+      expect(resolveModelSpec(key)).toEqual({ id: key, account: key });
+      expect(resolveModelSpec(`${key}:m`)).toEqual({ id: `${key}:m`, account: key, model: "m" });
+    }
+  });
+
+  test("an object spec naming an inherited key as provider is rejected, never constructed", () => {
+    // Before the fix `new SUBSCRIPTION_CLASSES["constructor"](opts)` returned the
+    // options object: an "agent" with no generate().
+    for (const key of inherited) {
+      // @ts-expect-error — deliberately invalid provider.
+      expect(() => resolveAgent({ provider: key }, emptyEnv)).toThrow(/Unknown model/);
+      // @ts-expect-error — deliberately invalid provider.
+      expect(() => createAgentFromAccount({ label: "x", provider: key })).toThrow(/Unsupported account provider/);
     }
   });
 });

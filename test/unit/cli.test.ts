@@ -46,7 +46,7 @@ describe("cli", () => {
 
   test("runs a raw fusion command", async () => {
     const cli = createCli({ engine: fakeEngine(), fuseRaw });
-    const fused = await runner(cli)(["fuse", "q"]);
+    const fused = await runner(cli)(["fuse", "q", "--panel", "stub", "--judge", "stub"]);
 
     expect(fused.answer).toBe("final");
     expect(fused.judgment).toEqual(judged);
@@ -219,7 +219,7 @@ describe("cli", () => {
       throw new Error("Run of-existing already exists");
     };
     const cli = createCli({ engine, fuseRaw });
-    const result = await runner(cli)(["plan", "do it", "--session", "of-existing"]);
+    const result = await runner(cli)(["plan", "do it", "--session", "of-existing", "--panel", "stub", "--judge", "stub"]);
     expect(result.code).toBe("RUN_EXISTS");
     expect(result.message).toMatch(/already exists/i);
     expect(result.cta.commands[0].command).toContain("status --session of-existing");
@@ -235,7 +235,7 @@ describe("cli", () => {
     const cli = createCli({ engine, fuseRaw });
     // incur catches the re-thrown error and serializes it as an UNKNOWN error,
     // proving the RUN_EXISTS branch was NOT taken (no "already exists" match).
-    const result = await runner(cli)(["plan", "do it", "--session", "of-x"]);
+    const result = await runner(cli)(["plan", "do it", "--session", "of-x", "--panel", "stub", "--judge", "stub"]);
     expect(result.code).toBe("UNKNOWN");
     expect(result.message).toMatch(/disk on fire/);
     rmSync(dir, { recursive: true, force: true });
@@ -1019,3 +1019,36 @@ function runner(cli: ReturnType<typeof createCli>) {
     return JSON.parse(out);
   };
 }
+
+describe("cli input hardening (regressions)", () => {
+  test("a session id that would escape the run directory is SESSION_NOT_FOUND", async () => {
+    const dir = join(tmpdir(), `smithers-fusions-cli-traversal-${Date.now()}-${Math.random()}`);
+    const { SmithersFusionsEngine: RealEngine } = await import("../../src/engine");
+    const cli = createCli({ engine: new RealEngine({ dir }), fuseRaw });
+    for (const session of ["../../etc/passwd", "a/b", "..\\x"]) {
+      for (const command of ["implement", "review", "fix", "resume", "reject", "status", "result"]) {
+        const result = await runner(cli)([command, "--session", session]);
+        expect(result.code).toBe("SESSION_NOT_FOUND");
+      }
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("a blank --judge falls back to the default judge instead of a model named \"\"", async () => {
+    const seen: { judge?: string }[] = [];
+    const cli = createCli({
+      engine: fakeEngine(),
+      fuseRaw: async (config) => {
+        seen.push({ judge: config.judge as string });
+        return fuseRaw();
+      },
+    });
+    // The hermetic test registry is empty, so the default judge is NO_MODELS.
+    const blank = await runner(cli)(["fuse", "q", "--panel", "a", "--judge", "   "]);
+    expect(blank.code).toBe("NO_MODELS");
+    expect(seen).toEqual([]);
+    const named = await runner(cli)(["fuse", "q", "--panel", "a", "--judge", " j "]);
+    expect(named.answer).toBe("final");
+    expect(seen).toEqual([{ judge: "j" }]);
+  });
+});

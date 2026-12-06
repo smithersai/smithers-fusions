@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { coerceToSchema, safeCoerce } from "../../src/coerce";
-import { finalAnswer, judgment } from "../../src/schemas";
+import { finalAnswer, judgment, panelResponse, reviewVerdict } from "../../src/schemas";
 
 const fa = finalAnswer;
 
@@ -150,5 +150,53 @@ describe("safeCoerce", () => {
 
   test("returns the recovered value when possible", () => {
     expect(safeCoerce(fa, { answer: "ok", caveats: [] })).toEqual({ answer: "ok", caveats: [] });
+  });
+});
+
+describe("unserializable values (regression: safeCoerce threw a TypeError)", () => {
+  test("a cyclic object in a string field yields undefined, not a throw", () => {
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(safeCoerce(finalAnswer, { answer: cyclic, caveats: [] })).toBeUndefined();
+  });
+
+  test("a BigInt nested in a string field yields undefined, not a throw", () => {
+    expect(safeCoerce(finalAnswer, { answer: { n: 1n }, caveats: [] })).toBeUndefined();
+    expect(safeCoerce(finalAnswer, { answer: [1n], caveats: [] })).toBeUndefined();
+  });
+
+  test("coerceToSchema reports such a value as a ZodError", () => {
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(() => coerceToSchema(finalAnswer, { answer: cyclic, caveats: [] })).toThrow(/expected string/i);
+  });
+});
+
+describe("SQL NULL for an absent optional field (regression: the row was dropped)", () => {
+  test("a panel row whose optional confidence reads back as null is recovered", () => {
+    // Before the fix this returned undefined, so a panelist that omitted
+    // `confidence` vanished from FuseResult.panel and from the judge prompt.
+    expect(safeCoerce(panelResponse, { model: "m", answer: "a", confidence: null })).toEqual({ model: "m", answer: "a" });
+    expect(safeCoerce(panelResponse, { run_id: "r", node_id: "n", iteration: 0, model: "m", answer: "a", confidence: null })).toEqual({
+      model: "m",
+      answer: "a",
+    });
+  });
+
+  test("null-stripping composes with JSON-string fields", () => {
+    expect(
+      safeCoerce(reviewVerdict, { lgtm: false, summary: "s", issues: '[{"severity":"high","file":null,"description":"d"}]' }),
+    ).toBeUndefined(); // a null INSIDE a nested value is not a missing column: left for the schema to reject
+    expect(safeCoerce(panelResponse, { model: "m", answer: { a: 1 }, confidence: null })).toEqual({ model: "m", answer: '{"a":1}' });
+  });
+
+  test("a null in a REQUIRED field is still rejected", () => {
+    expect(safeCoerce(panelResponse, { model: null, answer: "a" })).toBeUndefined();
+    expect(() => coerceToSchema(finalAnswer, { answer: null, caveats: [] })).toThrow();
+  });
+
+  test("a schema that accepts null keeps it", () => {
+    const nullable = z.object({ note: z.string().nullable(), tag: z.string().optional() });
+    expect(safeCoerce(nullable, { note: null, tag: null })).toEqual({ note: null });
   });
 });
