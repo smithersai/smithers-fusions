@@ -18,6 +18,7 @@ Built on [smithers](https://smithers.sh) (durable workflow runtime) and
 - [Configuration](#configuration)
 - [Programmatic API](#programmatic-api)
 - [How it works](#how-it-works)
+- [How `smithers-fusions` fits in the Smithers stack](#how-smithers-fusions-fits-in-the-smithers-stack)
 
 ## What is a fusion?
 
@@ -38,7 +39,7 @@ you already have.
 
 ## Install
 
-Runs on [Bun](https://bun.sh) (the durable engine uses `bun:sqlite`).
+Runs on [Bun](https://bun.sh) `>= 1.3.0` (the durable engine uses `bun:sqlite`).
 
 ```sh
 bun add smithers-fusions
@@ -182,8 +183,8 @@ gate; a normal command also tells you to run `resume` when it detects an interru
 | `SMITHERS_FUSIONS_DIR` | Where durable runs are stored (default `.smithers-fusions/`) |
 
 Panel/judge values are **smithers agent ids** — by default a registered subscription
-harness, named by account label (`codex-1`) or provider (`claude-code`, `codex`, `gemini`),
-optionally with a model (`codex:gpt-5.5`). Run `smithers agents add` to register one. With
+harness, named by account label (`codex-1`) or provider (`claude-code`, `codex`, `gemini`,
+`kimi`, `antigravity`), optionally with a model (`codex:gpt-5.5`). Run `smithers agents add` to register one. With
 no `--panel`, your registered subscriptions are used; they're persisted in the run on
 `plan`, so every resume rebuilds the identical pipeline.
 
@@ -202,24 +203,43 @@ You can also pass a constructed smithers agent (`new ClaudeCodeAgent(…)`,
 ## Programmatic API
 
 ```ts
-import { runFusion, SmithersFusionsEngine } from "smithers-fusions";
+import {
+  FusionError,
+  NoModelsError,
+  runFusion,
+  SmithersFusionsEngine,
+} from "smithers-fusions";
 
 // one-shot fusion: fan a prompt across a panel, judge, synthesize
-const r = await runFusion({
-  prompt: "What's the safest way to add idempotency keys to this endpoint?",
-  panel: ["claude-code", "codex", "gemini"],
-  judge: "claude-code",
-});
-console.log(r.answer); // synthesized answer
-console.log(r.judgment); // consensus / contradictions / blind spots
-console.log(r.panel); // each model's raw response
+try {
+  const r = await runFusion({
+    prompt: "What's the safest way to add idempotency keys to this endpoint?",
+    panel: ["claude-code", "codex", "gemini"],
+    judge: "claude-code",
+  });
+  console.log(r.answer); // synthesized answer
+  console.log(r.judgment); // consensus / contradictions / blind spots
+  console.log(r.panel); // each model's raw response
+} catch (err) {
+  if (err instanceof NoModelsError) {
+    // No registered smithers accounts and no explicit --panel / --judge
+  } else if (err instanceof FusionError) {
+    // Run completed without a schema-valid synthesized output
+  }
+  throw err;
+}
 
 // the durable coding loop, advanced one phase at a time
 const engine = new SmithersFusionsEngine();
 const planned = await engine.start("add rate limiting", { panel: ["claude-code", "codex"], judge: "gemini" });
 const implemented = await engine.advance(planned.runId); // approve the plan gate → implement
 const reviewed = await engine.advance(implemented.runId); // → review verdict (reviewed.lgtm)
+if (reviewed.needsResume) {
+  await engine.resume(reviewed.runId); // recover a run interrupted mid-step
+}
 ```
+
+Use `fuse()` for direct `PanelMember` control or `fuseWith()` to validate the synthesized output against your own Zod v4 schema.
 
 ## How it works
 
@@ -233,6 +253,17 @@ const reviewed = await engine.advance(implemented.runId); // → review verdict 
   supports — chosen with `--panel` / `--judge`. No hosted router, no special key.
 - **CLI, skill, and MCP packaging come from [incur](https://github.com/wevm/incur):**
   token-efficient output, on-demand skill loading, built-in MCP.
+
+## How `smithers-fusions` fits in the Smithers stack
+
+`smithers-fusions` works standalone as a local CLI, agent skill, or TypeScript library, and packages a durable multi-model workflow pattern directly on top of the [Smithers ecosystem](https://smithers.sh):
+
+| Package | Role | Connection to `smithers-fusions` |
+| --- | --- | --- |
+| **[Smithers](https://smithers.sh)** ([`smithersai/smithers`](https://github.com/smithersai/smithers)) | Durable TypeScript and [VibeLang](https://vibelang.sh) workflow engine (`smithers-orchestrator`, `@smithers-orchestrator/accounts`) | Powers every fusion (`Parallel` panel fan-out, `<Approval>` gates, SQLite run durability, and subscription account resolution) under the hood. |
+| **[`incur`](https://github.com/wevm/incur)** | Typed CLI, skill, and MCP framework | Exposes `plan`, `implement`, `review`, `fix`, `resume`, `reject`, `status`, `result`, and `fuse` as CLI commands, an installable skill (`skills add`), and an MCP server (`mcp add`). |
+| **[`smithers-webui`](https://github.com/smithersai/webui)** | Ephemeral React + MDX browser UI skill and CLI | Companion `incur` agent tool for rendering fusion plans, risk tables, and approval gates in a browser window. |
+| **[`zmux`](https://github.com/smithersai/zmux)**, **[`claude-p`](https://github.com/smithersai/claude-p)**, & **[`dangerouslyusebrowser`](https://github.com/smithersai/dangerouslyusebrowser)** | Agent-runtime primitives (PTY multiplexing, headless Claude Code, native Chromium) | Lower-level terminal and browser runtimes in the same Smithers tool layer that driving agents use while executing fusion guidance. |
 
 ## License
 

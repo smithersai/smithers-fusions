@@ -192,7 +192,7 @@ export default cli;
 - Built-ins you get free: `--json`, `--format`, `--llms`, `--mcp`, `skills add`, `mcp add`, `--help`.
 - `src/bin.ts`: `#!/usr/bin/env bun` then `import cli from "./cli.js"; cli.serve();`.
 
-## The fusion (src/fusion.tsx)
+## The fusion (src/fusion.ts)
 
 `<Fusion>` builds: `<Sequence>` → `<Parallel continueOnFail>` of N panelist `<Task output={outputs.panelResponse}>`
 (same prompt, different agent each) → judge `<Task output={outputs.judgment}>` (reads `ctx.outputs.panelResponse`)
@@ -200,7 +200,7 @@ export default cli;
 
 `fuse(config)` (programmatic wrapper) builds a `createSmithers({ panelResponse, judgment, finalAnswer })`
 workflow with one `<Fusion>`, runs via `runWorkflow` on a **temp dbPath**, reads outputs via `readOutputs`,
-cleans up the temp db, returns `FusionResult = { answer, judgment, panel }`.
+cleans up the temp db, returns `FuseResult = FusionResult & { status }` (`{ answer, judgment, panel, status }`).
 
 `fuse` must accept **injected agents** (the panel/judge/synth `AgentLike`s) so tests pass stubs. It may also
 accept an injected `run` function so a unit test can avoid the smithers runtime entirely; default uses smithers.
@@ -212,9 +212,9 @@ accept an injected `run` function so a unit test can avoid the smithers runtime 
 - `finalAnswer`: `{ answer: string, caveats: string[] }`
 - `plan`: `{ steps: {title,detail}[], risks: string[], files: string[] }`
 - `implementation`: `{ summary: string, changes: {file,description}[] }`
-- `reviewVerdict`: `{ lgtm: boolean, summary: string, issues: {severity:"low"|"medium"|"high", file?:string, description:string}[] }`
+- `reviewVerdict`: `{ lgtm: boolean, summary: string, issues: {severity:"low"|"medium"|"high"|"critical", file?:string, description:string}[] }`
 - `fix`: `{ summary: string, changes: {file,description}[] }`
-- `sessionState`: `{ id, task, phase, iteration, plan?, implementation?, lastReview?, history: {phase, at, summary}[] }`
+- Run state is `EngineState` in `src/engine.ts` (`{ runId, status, phase, pendingGate, needsResume, iteration, lgtm, output }`), derived from persisted output tables rather than stored as a separate `sessionState` schema.
 
 ## Env / config
 
