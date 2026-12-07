@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- `skills/smithers-fusions/SKILL.md`, so `npx skills add smithersai/smithers-fusions` installs the skill without the CLI. A test holds it byte-identical to the root `SKILL.md`.
+- README sections for using the package purely as a skill or purely as an MCP server, with Claude Code, Codex, Cursor and Antigravity configuration.
+
 ### Fixed
+
+- `smithers-fusions skills add` installed nine generated per-command skills and never the hand-written skill that teaches the loop and its rules. It now installs that skill beside them.
 
 - `fuse()` / `fuseWith()` returned the empty judgment for every fusion. smithers stores `uniqueInsights` and `blindSpots` in snake_case columns; the raw row reader returned the column names, so the judge's row never matched the judgment schema and the fallback was used silently. Rows are now read through smithers' `loadOutputs`.
 - Answer text that was itself JSON was rewritten on the way back (`{ "a": 1 }` became `{"a":1}`, `"quoted"` lost its quotes). Answers are now returned verbatim.

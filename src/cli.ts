@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { Cli, z } from "incur";
 import pkg from "../package.json" with { type: "json" };
 import { defaultJudge, defaultPanel } from "./agents";
@@ -46,6 +47,11 @@ export function createCli(deps?: Partial<CliDeps>) {
     version: pkg.version,
     description: "Run local model fusions and advance the durable plan-implement-review-fix loop.",
     sync: {
+      // `skills add` generates one skill per command. The hand-written skill
+      // (when to fuse, the loop, the operating rules) ships beside them from
+      // skills/. This module runs from src/ or dist/, one level below the root.
+      cwd: resolve(import.meta.dirname, ".."),
+      include: ["skills/*"],
       suggestions: ["plan a change with a fusion", "review my branch with a fusion"],
     },
   });

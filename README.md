@@ -94,16 +94,69 @@ restart, or day-later resume picks up where it left off.
 
 ## For humans: install the skill, then ask your agent
 
-You don't run fusions by hand. Install the skill into your coding agent (Claude Code,
-Cursor, Amp, …) once, then ask in plain English. The agent discovers each phase as a tool
-and drives the loop for you.
+You don't run fusions by hand. Give your coding agent the skill or the MCP server once,
+then ask in plain English. The agent drives the loop for you.
+
+| You want | Run | The agent gets |
+| --- | --- | --- |
+| The skill, any agent | `npx skills add smithersai/smithers-fusions` | [`skills/smithers-fusions/SKILL.md`](skills/smithers-fusions/SKILL.md): when to fuse, the loop and the rules |
+| The skill, from the installed CLI | `smithers-fusions skills add` | The same skill plus one generated skill per command, in each detected agent's skills directory |
+| The MCP server | `smithers-fusions mcp add` | Nine tools: `plan`, `implement`, `review`, `fix`, `resume`, `reject`, `status`, `result`, `fuse` |
+
+The skill and the MCP server both need the CLI on `PATH`, and the CLI needs
+[Bun](https://bun.sh): `bun add -g smithers-fusions`.
+
+### Use it purely as a skill
 
 ```sh
-smithers-fusions skills add     # install the skill into your agent harness
-smithers-fusions mcp add        # …or register as an MCP server instead
+npx skills add smithersai/smithers-fusions   # Claude Code, Codex, Cursor, opencode, Antigravity, …
+smithers-fusions skills add                  # or let the CLI install it, with one skill per command
 ```
 
-Then prompt your agent:
+The skill teaches the agent to call one `smithers-fusions` command per step in a shell.
+Nothing runs in the background and no server is registered.
+
+### Use it purely as an MCP server
+
+`smithers-fusions --mcp` serves the same nine commands as tools over stdio. Register it
+with every agent the CLI detects, or with one:
+
+```sh
+smithers-fusions mcp add
+smithers-fusions mcp add --agent claude-code
+```
+
+Or configure the client yourself:
+
+- **Claude Code**
+
+  ```sh
+  claude mcp add smithers-fusions -- smithers-fusions --mcp
+  ```
+
+- **Codex** (`~/.codex/config.toml`)
+
+  ```toml
+  [mcp_servers.smithers-fusions]
+  command = "smithers-fusions"
+  args = ["--mcp"]
+  ```
+
+- **Cursor** (`.cursor/mcp.json`), **Antigravity** (`mcp_config.json`) and other JSON clients
+
+  ```json
+  {
+    "mcpServers": {
+      "smithers-fusions": { "command": "smithers-fusions", "args": ["--mcp"] }
+    }
+  }
+  ```
+
+Without a global install, use `"command": "bunx"` with `"args": ["smithers-fusions", "--mcp"]`.
+A fusion calls every panelist, so one tool call can run for minutes; raise the client's
+tool timeout if it cuts calls short.
+
+### Then prompt your agent
 
 > "Use smithers-fusions to plan and implement rate limiting and audit logging, and keep
 > reviewing with a fusion until the panel says LGTM."
