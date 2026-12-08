@@ -5,6 +5,7 @@ import pkg from "../package.json" with { type: "json" };
 import { defaultJudge, defaultPanel } from "./agents";
 import { isTerminalPhase, SmithersFusionsEngine, type EngineState } from "./engine";
 import { runFusion, type FuseResult } from "./fusion";
+import { judgment, panelResponse } from "./schemas";
 import type { FusionConfig } from "./types";
 
 export type CliDeps = {
@@ -21,23 +22,6 @@ const baseCommandOutput = {
   session: z.string(),
   phase: z.string(),
 };
-
-const judgmentOutput = z.object({
-  consensus: z.array(z.string()),
-  contradictions: z.array(z.object({ topic: z.string(), positions: z.array(z.string()) })),
-  uniqueInsights: z.array(z.object({ model: z.string(), insight: z.string() })),
-  blindSpots: z.array(z.string()),
-  recommendation: z.string(),
-  confidence: z.enum(["low", "medium", "high"]),
-});
-
-const panelOutput = z.array(
-  z.object({
-    model: z.string(),
-    answer: z.string(),
-    confidence: z.enum(["low", "medium", "high"]).optional(),
-  }),
-);
 
 export function createCli(deps?: Partial<CliDeps>) {
   const engine = deps?.engine ?? new SmithersFusionsEngine();
@@ -304,8 +288,9 @@ export function createCli(deps?: Partial<CliDeps>) {
     }),
     output: z.object({
       answer: z.string(),
-      judgment: judgmentOutput,
-      panel: panelOutput,
+      // The schemas the fusion itself validates against, so the CLI cannot drift from them.
+      judgment,
+      panel: z.array(panelResponse),
     }),
     examples: [{ args: { prompt: "Compare these approaches" }, description: "Run a raw fusion" }],
     async run(c) {

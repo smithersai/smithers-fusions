@@ -19,7 +19,7 @@ safety:
     weight: 2
   # Count of `any` type escapes per production file; each one is also an audited `cast` in SAFETY.md.
   ts-any-escapes:
-    description: Remove `as any`, `: any` and `<any>` from production src/**/*.ts; narrow with unknown and a type guard instead.
+    description: "Remove `as any`, `: any` and `<any>` from production src/**/*.ts; narrow with unknown and a type guard instead."
     poor: 4
 
 verification:
@@ -59,7 +59,7 @@ verification:
 
 footprint:
   title: Footprint & Modularity
-  description: Keep modules small enough to audit (AGENTS.md: keep modules small and individually unit-tested).
+  description: "Keep modules small enough to audit (AGENTS.md: keep modules small and individually unit-tested)."
   run: bun .agents/uphill/metrics/footprint.ts
   # Lines per production TypeScript file.
   file-lines:
