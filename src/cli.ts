@@ -30,6 +30,8 @@ export function createCli(deps?: Partial<CliDeps>) {
   const cli = Cli.create("smithers-fusions", {
     version: pkg.version,
     description: "Run local model fusions and advance the durable plan-implement-review-fix loop.",
+    // List the nine commands as MCP tools. incur's default hides them behind four search-and-call tools.
+    mcp: { tools: { discovery: "direct" } },
     sync: {
       // `skills add` generates one skill per command. The hand-written skill
       // (when to fuse, the loop, the operating rules) ships beside them from

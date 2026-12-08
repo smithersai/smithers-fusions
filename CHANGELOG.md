@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `smithers-fusions skills add` installed nine generated per-command skills and never the hand-written skill that teaches the loop and its rules. It now installs that skill beside them.
+- `smithers-fusions --mcp` listed four search-and-call tools (`search_tools`, `get_tool_details`, `call_read_tool`, `call_write_tool`) instead of the nine commands on any fresh install, because `incur` 0.4.15 changed its default and only this repository's lockfile still held 0.4.8. The server now lists `plan`, `implement`, `review`, `fix`, `resume`, `reject`, `status`, `result` and `fuse` directly, and `incur` is required at 0.4.15 or later.
 
 - `fuse()` / `fuseWith()` returned the empty judgment for every fusion. smithers stores `uniqueInsights` and `blindSpots` in snake_case columns; the raw row reader returned the column names, so the judge's row never matched the judgment schema and the fallback was used silently. Rows are now read through smithers' `loadOutputs`.
 - Answer text that was itself JSON was rewritten on the way back (`{ "a": 1 }` became `{"a":1}`, `"quoted"` lost its quotes). Answers are now returned verbatim.

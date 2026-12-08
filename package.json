@@ -64,7 +64,7 @@
   "dependencies": {
     "@smithers-orchestrator/accounts": "^0.24.0",
     "effect": "^3.21.1",
-    "incur": "^0.4.8",
+    "incur": "^0.4.15",
     "smithers-orchestrator": "^0.24.0",
     "zod": "^4.3.6"
   },
