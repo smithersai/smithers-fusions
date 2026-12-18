@@ -51,7 +51,7 @@ start(task) → PLAN ─▶◇ → IMPLEMENT ─▶◇ → REVIEW ─▶◇
 bun test                 # all tests
 bun test test/unit       # fast unit tests (no smithers runtime)
 bun run typecheck        # tsc --noEmit
-bun run build            # tsup -> dist + bin
+bun run build            # tsdown -> dist + bin
 bun run dev -- <args>    # run the CLI from source (bun src/bin.ts)
 
 bash scripts/verify-all.sh                     # EVERY gate below, one PASS/FAIL line each

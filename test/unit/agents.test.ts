@@ -30,7 +30,7 @@ beforeAll(() => {
       version: 1,
       accounts: [
         { label: "codex-1", provider: "codex", configDir: join(home, ".codex"), model: "gpt-5.3-codex" },
-        { label: "gemini-1", provider: "gemini", configDir: join(home, ".gemini"), model: "gemini-3.1-pro-preview" },
+        { label: "antigravity-1", provider: "antigravity", configDir: join(home, ".antigravity"), model: "gemini-3.1-pro-preview" },
         { label: "claude-1", provider: "claude-code", configDir: join(home, ".claude"), model: "claude-opus-4-8" },
       ],
     }),
@@ -112,6 +112,10 @@ describe("resolveAgent", () => {
     expect(typeof resolveAgent("claude-code", env).generate).toBe("function");
   });
 
+  test("keeps Gemini available by direct model ID outside the account registry", () => {
+    expect(typeof resolveAgent("gemini:gemini-3.1-pro-preview", emptyEnv).generate).toBe("function");
+  });
+
   test("resolves an OpenRouter spec via the OpenAI-compatible endpoint", () => {
     const agent = resolveAgent("openrouter:anthropic/claude-opus-4.8", { ...env, OPENROUTER_API_KEY: "sk-or-test" });
     expect(typeof agent.generate).toBe("function");
@@ -145,7 +149,7 @@ describe("createAgentFromAccount", () => {
 
 describe("registry-driven defaults", () => {
   test("defaultPanel lists the registered subscription accounts", () => {
-    expect(defaultPanel(env)).toEqual(["codex-1", "gemini-1", "claude-1"]);
+    expect(defaultPanel(env)).toEqual(["codex-1", "antigravity-1", "claude-1"]);
   });
 
   test("defaultJudge prefers a claude-code account", () => {
@@ -159,8 +163,8 @@ describe("registry-driven defaults", () => {
 
 describe("buildPanel", () => {
   test("produces distinct ids for duplicate specs", () => {
-    const panel = buildPanel({ panel: ["codex-1", "codex-1", "gemini-1"], env });
-    expect(panel.map((m) => m.id)).toEqual(["codex-1", "codex-1#2", "gemini-1"]);
+    const panel = buildPanel({ panel: ["codex-1", "codex-1", "antigravity-1"], env });
+    expect(panel.map((m) => m.id)).toEqual(["codex-1", "codex-1#2", "antigravity-1"]);
     expect(panel.every((m) => typeof m.agent.generate === "function")).toBe(true);
   });
 
@@ -207,7 +211,7 @@ describe("resolveAgent error branches", () => {
   });
 
   test("a bare subscription provider with no registered account spawns the default-config CLI", () => {
-    // The fixture registers codex/gemini/claude-code but no kimi — so "kimi"
+    // The fixture registers codex/antigravity/claude-code but no kimi — so "kimi"
     // takes the no-account branch and builds the CLI in its default config dir.
     expect(typeof resolveAgent("kimi", env).generate).toBe("function");
     // With no accounts at all, "codex" still resolves — and exercises the
@@ -248,7 +252,7 @@ describe("createAgentFromAccount", () => {
 
 describe("defaultJudge fallback chain", () => {
   test("falls back to the first available provider when no claude-code account exists", () => {
-    // Fixture has codex/gemini/claude — claude-code wins (covered above). Here,
+    // Fixture has codex/antigravity/claude — claude-code wins (covered above). Here,
     // with only a kimi account, defaultJudge falls all the way through to it.
     const home = mkdtempSync(join(tmpdir(), "of-kimi-"));
     const kimiEnv = { SMITHERS_HOME: home };

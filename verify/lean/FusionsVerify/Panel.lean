@@ -119,7 +119,6 @@ end Ids
 inductive AcctProvider where
   | claudeCode
   | codex
-  | gemini
   | antigravity
   | kimi
   | anthropicApi
@@ -229,7 +228,7 @@ theorem defaultPanel_prefers_subscriptions (accts panel : List Account)
 
 /-- The `order` array of `defaultJudge`. -/
 def judgeOrder : List AcctProvider :=
-  [.claudeCode, .codex, .gemini, .antigravity, .kimi, .anthropicApi, .openaiApi, .geminiApi]
+  [.claudeCode, .codex, .antigravity, .kimi, .anthropicApi, .openaiApi, .geminiApi]
 
 /-- The `for (const provider of order)` loop: the first account of the first present provider. -/
 def firstOf (accts : List Account) : List AcctProvider → Option Account

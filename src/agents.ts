@@ -30,7 +30,7 @@ const MAX_DEFAULT_PANEL = 5;
 
 const REGISTER_HINT =
   "smithers-fusions runs on your own smithers agents. Register a subscription (no API key needed) with " +
-  "`smithers agents add` (e.g. claude-code, codex, gemini), or pass an `openrouter:<vendor/model>` / " +
+  "`smithers agents add` (e.g. claude-code, codex, antigravity), or pass an `openrouter:<vendor/model>` / " +
   "`compat:<model>` id.";
 
 type AgentCtor = new (opts: Record<string, unknown>) => AgentLike;
@@ -63,7 +63,6 @@ const ACCOUNT_CLASSES: Record<AccountProvider, AgentCtor> = {
   "claude-code": SUBSCRIPTION_CLASSES["claude-code"],
   antigravity: SUBSCRIPTION_CLASSES.antigravity,
   codex: SUBSCRIPTION_CLASSES.codex,
-  gemini: SUBSCRIPTION_CLASSES.gemini,
   kimi: SUBSCRIPTION_CLASSES.kimi,
   "anthropic-api": SUBSCRIPTION_CLASSES["claude-code"],
   "openai-api": SUBSCRIPTION_CLASSES.codex,
@@ -174,7 +173,6 @@ export function defaultJudge(env: NodeJS.ProcessEnv = process.env): string {
   const order: AccountProvider[] = [
     "claude-code",
     "codex",
-    "gemini",
     "antigravity",
     "kimi",
     "anthropic-api",

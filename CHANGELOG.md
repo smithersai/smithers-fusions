@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-18
+
+### Changed
+
+- Update the Smithers runtime and accounts packages to 0.32.0. Use the matching Effect runtime and Node adapter so fresh installs can load the CLI.
+- Follow the current account registry for panel defaults and judge selection. Gemini remains available through a direct model ID or a registered Gemini API account.
+- Build with TypeScript 7 and tsdown, preserving the existing CLI, module and type declaration paths.
+
 ### Added
 
 - `skills/smithers-fusions/SKILL.md`, so `npx skills add smithersai/smithers-fusions` installs the skill without the CLI. A test holds it byte-identical to the root `SKILL.md`.

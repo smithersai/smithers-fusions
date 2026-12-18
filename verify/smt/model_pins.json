@@ -1,10 +1,10 @@
 {
-  "src/agents.ts::ACCOUNT_CLASSES": "0e110e4826d981be",
+  "src/agents.ts::ACCOUNT_CLASSES": "178b637c57a48786",
   "src/agents.ts::MAX_DEFAULT_PANEL": "a281ddd7e3c0127d",
   "src/agents.ts::PROVIDER_KEYWORDS": "fcbf4a220b083d51",
   "src/agents.ts::SUBSCRIPTION_CLASSES": "98ee74555d1ec6a2",
   "src/agents.ts::agentFromNormalized": "579ae99893da3474",
-  "src/agents.ts::defaultJudge": "88b4542a9688a1aa",
+  "src/agents.ts::defaultJudge": "ef16be36dc66fbdf",
   "src/agents.ts::defaultPanel": "e13e241809807f94",
   "src/agents.ts::own": "fc2c935f0535b253",
   "src/agents.ts::parseSpecString": "2e956922976ef272",

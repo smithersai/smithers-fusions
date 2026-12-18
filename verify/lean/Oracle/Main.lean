@@ -146,7 +146,6 @@ def answerIds (bases : List String) : String :=
 def acctProviderOfChar : Char → AcctProvider
   | 'c' => .claudeCode
   | 'x' => .codex
-  | 'g' => .gemini
   | 'a' => .antigravity
   | 'k' => .kimi
   | 'A' => .anthropicApi

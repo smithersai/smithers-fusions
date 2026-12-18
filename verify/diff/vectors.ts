@@ -173,7 +173,7 @@ const KEYWORDS = [
   "openai-compatible",
   "compat",
 ];
-const SUBSCRIPTIONS = ["claude-code", "codex", "gemini", "kimi", "antigravity"];
+const SUBSCRIPTIONS = ["claude-code", "codex", "kimi", "antigravity"];
 const PROTO_KEYS = ["constructor", "toString", "valueOf", "hasOwnProperty", "__proto__", "isPrototypeOf"];
 const ALPHABET = "abcxyz019-_/.#: Zé日".split("");
 
@@ -328,7 +328,6 @@ export function idsVector(r: Rng): Vector {
 const ACCOUNT_CODES: Record<string, string> = {
   c: "claude-code",
   x: "codex",
-  g: "gemini",
   a: "antigravity",
   k: "kimi",
   A: "anthropic-api",

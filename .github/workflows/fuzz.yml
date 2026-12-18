@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.3.0
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
 
       # Pull requests and pushes: a fixed-seed smoke campaign.
@@ -74,7 +74,7 @@ jobs:
         run: lake build
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.3.0
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - name: Differential campaign
         run: bun verify/diff/lean_ts_diff.ts --iters 500000 --seed "$(date -u +%Y%m%d)"
