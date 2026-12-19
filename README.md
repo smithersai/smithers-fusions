@@ -1,10 +1,27 @@
 # smithers-fusions
 
-> **Run model fusions locally.** Fan a prompt across a panel of models, let a judge find the
-> blind spots, and synthesize one answer. Use the same fusion at every step of a coding loop
-> — **plan → implement → review → fix** — until the panel says LGTM.
+<pre align="center">
+███████╗███╗   ███╗██╗████████╗██╗  ██╗███████╗██████╗ ███████╗
+██╔════╝████╗ ████║██║╚══██╔══╝██║  ██║██╔════╝██╔══██╗██╔════╝
+███████╗██╔████╔██║██║   ██║   ███████║█████╗  ██████╔╝███████╗
+╚════██║██║╚██╔╝██║██║   ██║   ██╔══██║██╔══╝  ██╔══██╗╚════██║
+███████║██║ ╚═╝ ██║██║   ██║   ██║  ██║███████╗██║  ██║███████║
+╚══════╝╚═╝     ╚═╝╚═╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚══════╝
+</pre>
 
-A CLI **and** TypeScript library. It fuses the coding-agent subscriptions you already have.
+<p align="center"><strong>Ask several models the same question and combine their strongest answers.</strong></p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#programmatic-api">Programmatic API</a>
+</p>
+
+## Overview
+
+Run a fusion locally through the CLI or TypeScript library using your existing coding-agent subscriptions. Each model answers the same prompt. A judge identifies gaps in the responses, and a final model combines them into one answer. You can repeat that process as you plan, implement, review, and fix code until the panel says LGTM.
+
 Built on [smithers](https://smithers.sh) (durable workflow runtime) and
 [incur](https://github.com/wevm/incur) (CLI, skill, and MCP framework).
 
