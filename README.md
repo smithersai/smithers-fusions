@@ -230,7 +230,7 @@ smithers-fusions reject --session sf-…   # deny the pending gate and stop the 
 ```
 
 Any command runs in a fresh process and resumes the same run by `--session`. If a process is
-killed *during* a fusion (between gates), `resume` drives the in-flight step to its next
+killed *during* a fusion or right after a gate is decided, `resume` drives the in-flight step to its next
 gate; a normal command also tells you to run `resume` when it detects an interrupted run.
 
 ### Operating rules

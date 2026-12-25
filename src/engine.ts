@@ -15,10 +15,10 @@ export type EngineState = {
   /** The approval node id awaiting a decision, or null when finished/stopped. */
   pendingGate: string | null;
   /**
-   * True when the run is mid-flight (a non-terminal phase with no pending gate
-   * and the current phase's output not yet produced) — e.g. a crash between
-   * approving a gate and running the next fusion. {@link SmithersFusionsEngine.resume}
-   * drives such a run forward; without it the run would be permanently stuck.
+   * True when the run is mid-flight: the current phase's output is not produced
+   * yet, or a gate's decision is committed but the run has not acted on it. A
+   * crash can leave either. {@link SmithersFusionsEngine.resume} drives such a run
+   * forward; without it the run would be permanently stuck.
    */
   needsResume: boolean;
   /** Current review→fix iteration. */
@@ -54,6 +54,7 @@ type Row = Record<string, unknown> & { nodeId?: string };
 type Outputs = Record<string, Row[] | undefined>;
 type RunReader = {
   getRun(runId: string): unknown;
+  getApproval(runId: string, nodeId: string, iteration: number): unknown;
 };
 
 /**
@@ -94,32 +95,38 @@ export class SmithersFusionsEngine {
 
   private async resumeRun(
     runId: string,
-    pieces: { workflow: unknown; api: { db: unknown; tables: unknown } },
+    pieces: { workflow: unknown; api: { db: unknown; tables: unknown }; adapter: RunReader },
   ): Promise<EngineState> {
     return await this.runResumeWorkflow(runId, pieces);
   }
 
   private async runResumeWorkflow(
     runId: string,
-    pieces: { workflow: unknown; api: { db: unknown; tables: unknown } },
+    pieces: { workflow: unknown; api: { db: unknown; tables: unknown }; adapter: RunReader },
   ): Promise<EngineState> {
     // resume:true with an empty input — smithers loads the persisted run input
     // (task/panel/judge), so the tree rebuilds identically.
     const res = (await Effect.runPromise(
       runWorkflow(pieces.workflow as never, { input: {}, runId, resume: true, logDir: join(this.dir, "logs") }) as never,
     )) as { status: string };
-    return deriveStateFromOutputs(runId, res.status, await readOutputs(pieces.api, runId));
+    return await this.readState(runId, res.status, pieces);
   }
 
   private async currentState(
     runId: string,
     pieces: { api: { db: unknown; tables: unknown }; adapter: RunReader },
   ): Promise<EngineState> {
-    const [realStatus, outputs] = await Promise.all([
-      readRunStatus(pieces.adapter, runId),
-      readOutputs(pieces.api, runId),
-    ]);
-    return deriveStateFromOutputs(runId, realStatus, outputs);
+    return await this.readState(runId, await readRunStatus(pieces.adapter, runId), pieces);
+  }
+
+  private async readState(
+    runId: string,
+    realStatus: string | undefined,
+    pieces: { api: { db: unknown; tables: unknown }; adapter: RunReader },
+  ): Promise<EngineState> {
+    const st = deriveStateFromOutputs(runId, realStatus, await readOutputs(pieces.api, runId));
+    if (st.pendingGate === null) return st;
+    return withCommittedDecision(st, await readDecisionStatus(pieces.adapter, runId, st.pendingGate));
   }
 
   /** Start a new durable run; produces the plan and pauses at the plan gate. */
@@ -150,6 +157,7 @@ export class SmithersFusionsEngine {
    * Advance one phase: approve (or deny) the currently-pending gate, then resume
    * the run to the next gate. When there is no pending gate but the run is
    * mid-flight (interrupted), resume it instead of returning the stuck state.
+   * `decision` is not applied then: a decision already committed stands.
    */
   async advance(runId: string, decision: "approve" | "deny" = "approve", note?: string): Promise<EngineState> {
     const { workflow, api, adapter } = this.pipeline(runId);
@@ -158,13 +166,13 @@ export class SmithersFusionsEngine {
       if (!before.pendingGate) {
         // No gate to decide. If the run was interrupted mid-fusion, drive it
         // forward; if it is terminal, there is nothing to do.
-        if (before.needsResume) return await this.resumeRun(runId, { workflow, api });
+        if (before.needsResume) return await this.resumeRun(runId, { workflow, api, adapter });
         return before;
       }
 
       const decide = decision === "approve" ? approveNode : denyNode;
       await Effect.runPromise(decide(adapter as never, runId, before.pendingGate, 0, note) as never);
-      return await this.resumeRun(runId, { workflow, api });
+      return await this.resumeRun(runId, { workflow, api, adapter });
     } finally {
       this.closeApi(api);
     }
@@ -179,7 +187,7 @@ export class SmithersFusionsEngine {
     try {
       const before = await this.currentState(runId, { api, adapter });
       if (!before.needsResume) return before;
-      return await this.runResumeWorkflow(runId, { workflow, api });
+      return await this.runResumeWorkflow(runId, { workflow, api, adapter });
     } finally {
       this.closeApi(api);
     }
@@ -221,12 +229,21 @@ async function readOutputs(api: { db: unknown; tables: unknown }, runId: string)
 }
 
 async function readRunStatus(adapter: RunReader, runId: string): Promise<string | undefined> {
-  const runPromise = Effect.runPromise as unknown as (effect: unknown) => Promise<unknown>;
-  const run = await runPromise(adapter.getRun(runId));
-  return isRunRecord(run) ? run.status : undefined;
+  return await readRecordStatus(adapter.getRun(runId));
 }
 
-function isRunRecord(value: unknown): value is { status: string } {
+/** The gate's approval status. Iteration is 0 because every gate has its own node id. */
+async function readDecisionStatus(adapter: RunReader, runId: string, gate: string): Promise<string | undefined> {
+  return await readRecordStatus(adapter.getApproval(runId, gate, 0));
+}
+
+async function readRecordStatus(read: unknown): Promise<string | undefined> {
+  const runPromise = Effect.runPromise as unknown as (effect: unknown) => Promise<unknown>;
+  const record = await runPromise(read);
+  return hasStatus(record) ? record.status : undefined;
+}
+
+function hasStatus(value: unknown): value is { status: string } {
   return (
     value !== null &&
     typeof value === "object" &&
@@ -256,6 +273,19 @@ function lifecycleStatus(phase: EnginePhase, pendingGate: string | null, real?: 
 
 function isTerminalRunStatus(status: string | undefined): boolean {
   return status === "finished" || status === "failed" || status === "cancelled";
+}
+
+/**
+ * Correct a derived state whose pending gate is already decided. `approveNode` and
+ * `denyNode` commit the decision; the resumed run writes the gate's output row
+ * later. After a crash in between, the outputs still show the gate as pending, but
+ * smithers refuses a second decision on it, so only a resume can move the run. A
+ * failed or cancelled run keeps its state.
+ */
+export function withCommittedDecision(st: EngineState, decisionStatus: string | undefined): EngineState {
+  if (st.pendingGate === null || st.status !== "waiting-approval") return st;
+  if (decisionStatus !== "approved" && decisionStatus !== "denied") return st;
+  return { ...st, status: "running", pendingGate: null, needsResume: true };
 }
 
 /**

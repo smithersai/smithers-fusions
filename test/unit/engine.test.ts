@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { SmithersFusionsEngine, assertSafeRunId, deriveStateFromOutputs } from "../../src/engine";
+import { SmithersFusionsEngine, assertSafeRunId, deriveStateFromOutputs, withCommittedDecision } from "../../src/engine";
 import { MAX_REVIEW_ITERATIONS } from "../../src/pipeline";
 
 type Row = Record<string, unknown> & { nodeId?: string };
@@ -154,6 +154,22 @@ describe("deriveStateFromOutputs", () => {
     expect(state.phase).toBe("exhausted");
     expect(state.lgtm).toBe(false);
     expect(state.phase).not.toBe("done");
+  });
+});
+
+describe("withCommittedDecision", () => {
+  const atGate = derive({ plan: [planRow] });
+
+  test("a decided gate with no row yet is resumable, not pending", () => {
+    for (const decision of ["approved", "denied"]) {
+      expect(withCommittedDecision(atGate, decision)).toEqual({ ...atGate, status: "running", pendingGate: null, needsResume: true });
+    }
+  });
+
+  test("an undecided gate and a failed run keep their state", () => {
+    for (const status of [undefined, "requested"]) expect(withCommittedDecision(atGate, status)).toBe(atGate);
+    const failed = deriveStateFromOutputs("run-1", "failed", { plan: [planRow] });
+    expect(withCommittedDecision(failed, "approved")).toBe(failed);
   });
 });
 
