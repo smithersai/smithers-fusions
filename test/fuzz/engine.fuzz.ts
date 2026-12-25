@@ -6,7 +6,7 @@
  * fusion write its synthesizer row), and repeat. Every walk must reach a
  * terminal phase without ever revisiting a state.
  */
-import { deriveStateFromOutputs, isTerminalPhase, type EngineState } from "../../src/engine";
+import { deriveStateFromOutputs, isTerminalPhase, withCommittedDecision, type EngineState } from "../../src/engine";
 import { MAX_REVIEW_ITERATIONS } from "../../src/pipeline";
 import type { Rng } from "../../verify/diff/prng";
 import { check, type FuzzReport, type FuzzTarget } from "./harness";
@@ -54,6 +54,10 @@ function walk(r: Rng, lgtmRate: number, denyRate: number): number {
     }
     if (st.pendingGate !== null) {
       const approve = !r.bool(denyRate);
+      // The decision commits before its row exists; a crash there must be resumable.
+      const committed = withCommittedDecision(st, approve ? "approved" : "denied");
+      check(committed.needsResume, "a committed decision left its gate pending", committed);
+      checks += checkState(committed, outs) + 1;
       outs.gate!.push({ nodeId: st.pendingGate, approved: approve });
       gates++;
       if (!approve) {

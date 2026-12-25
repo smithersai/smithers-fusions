@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- A process killed after a gate decision was saved but before the next step started left the run stuck for good. `status` still showed the gate as pending, `resume` did nothing, and `implement`, `review`, `fix` and `reject` failed with `Node plan-gate is not waiting for approval`. Such a run now reports `needsResume`, and `resume` carries out the saved approval or denial.
+
 ## 0.1.1 - 2026-12-18
 
 ### Changed
