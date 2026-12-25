@@ -5,14 +5,65 @@ import { join } from "node:path";
 
 const bin = join(import.meta.dir, "..", "..", "src", "bin.ts");
 
-async function run(args: string[], dir: string): Promise<{ code: number; stdout: string }> {
+/** Resolves to the exit code, or "still running" (and kills the process) if it does not exit by itself. */
+async function exitOf(proc: Bun.Subprocess, withinMs = 30_000): Promise<number | "still running"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<"still running">((resolve) => {
+    timer = setTimeout(() => resolve("still running"), withinMs);
+  });
+  const outcome = await Promise.race([proc.exited, deadline]);
+  clearTimeout(timer);
+  proc.kill("SIGKILL");
+  return outcome;
+}
+
+async function run(
+  args: string[],
+  dir: string,
+  env: Record<string, string> = {},
+): Promise<{ code: number | "still running"; stdout: string }> {
   const proc = Bun.spawn(["bun", "run", bin, ...args], {
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, SMITHERS_FUSIONS_DIR: dir, SMITHERS_HOME: dir },
+    env: { ...process.env, SMITHERS_FUSIONS_DIR: dir, SMITHERS_HOME: dir, ...env },
   });
-  const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+  const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), exitOf(proc)]);
   return { code, stdout };
+}
+
+/**
+ * A loopback OpenAI-compatible model, so the REAL binary can run a fusion with no
+ * network. Its one reply has the fields of every fusion schema; zod drops the
+ * ones a given schema does not declare.
+ */
+function stubModel(answer = "a"): { env: Record<string, string>; requests: () => number; stop: () => void } {
+  const panelAndAnswer = { model: "stub", answer, caveats: [], confidence: "high" };
+  const judgment = { consensus: [], contradictions: [], uniqueInsights: [], blindSpots: [], recommendation: "r" };
+  const phases = { steps: [{ title: "s", detail: "d" }], risks: [], files: [], summary: "ok", changes: [], lgtm: true, issues: [] };
+  const text = JSON.stringify({ ...panelAndAnswer, ...judgment, ...phases });
+  const message = { id: "m", type: "message", role: "assistant", content: [{ type: "output_text", text, annotations: [] }] };
+  const events = [
+    { type: "response.output_item.added", output_index: 0, item: { ...message, content: [] } },
+    { type: "response.output_text.delta", item_id: "m", output_index: 0, content_index: 0, delta: text },
+    { type: "response.output_item.done", output_index: 0, item: message },
+    { type: "response.completed", response: { usage: { input_tokens: 1, output_tokens: 1 } } },
+  ];
+  let requests = 0;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch() {
+      requests++;
+      return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), {
+        headers: { "content-type": "text/event-stream" },
+      });
+    },
+  });
+  return {
+    env: { OPENAI_BASE_URL: `http://127.0.0.1:${server.port}/v1`, OPENAI_API_KEY: "stub", NO_PROXY: "127.0.0.1" },
+    requests: () => requests,
+    stop: () => void server.stop(true),
+  };
 }
 
 test("bin: --json emits one parseable JSON document and the process exits", async () => {
@@ -77,3 +128,93 @@ test("bin: --mcp serves the nine commands as tools, by name", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 }, 60_000);
+
+const models = ["--panel", "compat:stub", "--judge", "compat:stub"];
+
+test("bin: a command that ran a fusion exits 0 by itself, with its whole result on stdout", async () => {
+  // Every other test here stops at an error, which incur exits on. A SUCCESSFUL fusion command printed
+  // its result and then never exited, so the calling agent's shell blocked until its own timeout.
+  const dir = mkdtempSync(join(tmpdir(), "sf-exit-"));
+  const answer = "x".repeat(1_000_000); // far beyond a pipe buffer: exiting must not cut the output short
+  const model = stubModel();
+  const wordy = stubModel(answer);
+  try {
+    const raw = run(["fuse", "q", ...models, "--json"], dir, wordy.env);
+    for (const [args, phase] of [
+      [["plan", "t", ...models, "--session", "r"], "plan"],
+      [["implement", "--session", "r"], "implement"],
+      [["review", "--session", "r"], "done"],
+      [["plan", "t", ...models, "--session", "denied"], "plan"],
+      [["reject", "--session", "denied"], "stopped"],
+    ] as const) {
+      const { code, stdout } = await run([...args, "--json"], dir, model.env);
+      expect([args[0], code]).toEqual([args[0], 0]);
+      expect(stdout).toContain(`"phase": "${phase}"`);
+    }
+    const { code, stdout } = await raw;
+    expect(code).toBe(0);
+    expect(stdout.trimEnd().endsWith("}")).toBe(true);
+    expect(stdout).toContain(`"answer": "${answer}"`);
+  } finally {
+    model.stop();
+    wordy.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 180_000);
+
+test("bin: --mcp keeps serving after a fusion, then finishes the call in flight and exits when the client hangs up", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sf-mcp-exit-"));
+  const model = stubModel();
+  try {
+    const proc = Bun.spawn(["bun", "run", bin, "--mcp"], {
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "ignore",
+      env: { ...process.env, SMITHERS_FUSIONS_DIR: dir, SMITHERS_HOME: dir, ...model.env },
+    });
+    let output = "";
+    void (async () => {
+      for await (const chunk of proc.stdout.pipeThrough(new TextDecoderStream())) output += chunk;
+    })();
+    const send = (message: object) => {
+      proc.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+      proc.stdin.flush();
+    };
+    const request = async (id: number, method: string, params: object): Promise<string> => {
+      send({ id, method, params });
+      while (proc.exitCode === null) {
+        const lines = output.split("\n").slice(0, -1); // the last piece may still be incomplete
+        const reply = lines.find((line) => line.startsWith("{") && line.endsWith("}") && JSON.parse(line).id === id);
+        if (reply) return reply;
+        await Bun.sleep(5);
+      }
+      throw new Error(`the server exited before answering request ${id}`);
+    };
+
+    await request(1, "initialize", {
+      protocolVersion: "2024-11-05",
+      capabilities: {},
+      clientInfo: { name: "test", version: "0" },
+    });
+    send({ method: "notifications/initialized" });
+    // Two fusions through ONE server: the first must not shut down what the second needs.
+    const plan = { task: "t", panel: "compat:stub", judge: "compat:stub", session: "r" };
+    expect(await request(2, "tools/call", { name: "plan", arguments: plan })).toContain('\\"phase\\":\\"plan\\"');
+    const implemented = await request(3, "tools/call", { name: "implement", arguments: { session: "r" } });
+    expect(implemented).toContain('\\"phase\\":\\"implement\\"');
+
+    // Hang up while `review` is asking its panel. Its models are already paid for, and an LGTM review
+    // advances the run twice, so the server must not stop until the whole command has settled.
+    const before = model.requests();
+    send({ id: 4, method: "tools/call", params: { name: "review", arguments: { session: "r" } } });
+    while (model.requests() === before) await Bun.sleep(5);
+    proc.stdin.end();
+    expect(await exitOf(proc)).toBe(0);
+
+    const status = await run(["status", "--session", "r", "--json"], dir);
+    expect(JSON.parse(status.stdout)).toMatchObject({ phase: "done", lgtm: true, needsResume: false });
+  } finally {
+    model.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 120_000);
