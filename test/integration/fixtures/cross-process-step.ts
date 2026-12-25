@@ -44,9 +44,9 @@ const st =
       : await engine.state(runId!);
 
 // Sentinel-wrapped so the parent can extract it past any smithers log noise.
-// Force exit once flushed: the durable engine leaves an open SQLite handle that
-// would otherwise keep this process alive (a normal CLI invocation exits via
-// incur). Flushing in the callback avoids truncating the piped output.
+// Force exit once flushed: smithers' background fibers would otherwise keep this
+// process alive (src/bin.ts closes that runtime; ../bin.test.ts covers how the CLI
+// exits). Flushing in the callback avoids truncating the piped output.
 process.stdout.write(
   `__OF__${JSON.stringify({ phase: st.phase, pendingGate: st.pendingGate, lgtm: st.lgtm })}__OF__\n`,
   () => process.exit(0),
