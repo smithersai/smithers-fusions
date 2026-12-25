@@ -1,0 +1,69 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:04.500
+Follow one request through smithers-fusions, from call to answer.
+
+2
+00:00:04.500 --> 00:00:10.000
+One panelist behaves, one mangles its output, and one is down.
+
+3
+00:00:10.000 --> 00:00:16.000
+runFusion resolves the panel, fuseWith builds a workflow, and smithers runs it.
+
+4
+00:00:16.000 --> 00:00:22.000
+Inside, panelists run in parallel. Then the judge runs, then the synthesizer.
+
+5
+00:00:22.000 --> 00:00:26.500
+Every panelist becomes a task with its own prompt and output schema.
+
+6
+00:00:26.500 --> 00:00:32.500
+Three settings contain a bad panelist: retries, a timeout, and continueOnFail.
+
+7
+00:00:32.500 --> 00:00:37.000
+Here is the recorded trace. Two panelists finish within about half a second.
+
+8
+00:00:37.000 --> 00:00:41.000
+The third is retried twice, with growing pauses.
+
+9
+00:00:41.000 --> 00:00:46.500
+The judge waits for it, so one dead model cost this request 3.1 seconds.
+
+10
+00:00:46.500 --> 00:00:51.500
+The second panelist returned its whole answer as a string inside one field.
+
+11
+00:00:51.500 --> 00:00:57.000
+The coercer unwraps it only when nothing else would be lost.
+
+12
+00:00:57.000 --> 00:01:02.000
+Prompts grow as evidence accumulates: question, answers, then judgment.
+
+13
+00:01:02.000 --> 00:01:07.000
+The judge received two answers. The failed panelist is simply absent.
+
+14
+00:01:07.000 --> 00:01:11.000
+Results are read back from a temporary SQLite database.
+
+15
+00:01:11.000 --> 00:01:17.000
+Version 0.1.0 read raw column names, so every judgment came back empty.
+
+16
+00:01:17.000 --> 00:01:22.500
+Panelists and the judge may fail. Only a missing or invalid final answer is fatal.
+
+17
+00:01:22.500 --> 00:01:27.500
+This request finished, with two of its three panelists.

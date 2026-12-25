@@ -1,0 +1,74 @@
+{
+ "fetchedAt": "2026-12-25T05:59Z",
+ "head": "2e4bc9553d5e3002624bd484335065acb3ce7e23",
+ "repoVersion": "0.1.1",
+ "npmLatest": "0.1.0",
+ "npmVersions": {
+  "0.1.0": "2026-06-17"
+ },
+ "commitsByDate": {
+  "2026-06-16": 40,
+  "2026-06-17": 10,
+  "2026-12-05": 1,
+  "2026-12-06": 1,
+  "2026-12-07": 3,
+  "2026-12-16": 1,
+  "2026-12-18": 3
+ },
+ "self": {
+  "name": "smithers-fusions",
+  "version": "0.1.0",
+  "published": "2026-06-17",
+  "description": "Run model fusions locally. Fan a prompt across a panel of models, judge their answers, and synthesize one. Ships a plan -> implement -> review -> fix coding loop where every step is a fusion. Installable as an agent skill or used as a CLI. Powered by smit",
+  "monthly": 30,
+  "weekly": 8,
+  "dependents": 0
+ },
+ "peers": [
+  {
+   "name": "pi-fusion",
+   "version": "0.10.0",
+   "published": "2026-12-17",
+   "description": "Multi-model deliberation for pi, inspired by OpenRouter Fusion",
+   "monthly": 4201,
+   "weekly": 714,
+   "dependents": 0
+  },
+  {
+   "name": "amicus",
+   "version": "4.23.2",
+   "published": "2026-12-23",
+   "description": "Multi-model council for Claude: models from different families review your work or do a task, judge each other blind, and a chair writes the verdict. Or fork a conversation to any model and fold it back.",
+   "monthly": 6485,
+   "weekly": 1801,
+   "dependents": 0
+  },
+  {
+   "name": "opencode-fusion",
+   "version": "0.10.0",
+   "published": "2026-06-17",
+   "description": "Multi-model ensemble tool for OpenCode. Fans out prompts to a panel of LLMs in parallel, collects responses, runs a judge model for structured analysis.",
+   "monthly": 856,
+   "weekly": 570,
+   "dependents": 0
+  },
+  {
+   "name": "@fusionkit/cli",
+   "version": "0.10.1",
+   "published": "2026-07-26",
+   "description": "fusionkit \u2014 real model fusion behind your coding agent (Codex, Claude Code, Cursor, OpenCode).",
+   "monthly": 561,
+   "weekly": 273,
+   "dependents": 0
+  },
+  {
+   "name": "@maestrofrontier/frontier",
+   "version": "1.15.0",
+   "published": "2026-07-27",
+   "description": "Maestro Frontier is an opt-in, zero-dependency local multi-CLI fusion engine for AI coding agents. Compose an Opus 5 and Codex model panel, set provider-supported effort, judge its one-shot read-only responses, and synthesize one grounded answer. Optional",
+   "monthly": 418,
+   "weekly": 228,
+   "dependents": 0
+  }
+ ]
+}

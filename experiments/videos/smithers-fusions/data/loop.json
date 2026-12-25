@@ -1,0 +1,222 @@
+{
+ "session": "sf-demo",
+ "graceSeconds": 5,
+ "steps": [
+  {
+   "kind": "cli",
+   "args": [
+    "plan",
+    "add rate limiting",
+    "--panel",
+    "compat:burst,compat:refill,compat:idle",
+    "--judge",
+    "compat:referee",
+    "--session",
+    "sf-demo"
+   ],
+   "exitedOnItsOwn": false,
+   "logBeforeJson": false,
+   "output": {
+    "session": "sf-demo",
+    "phase": "plan",
+    "plan": {
+     "steps": [
+      {
+       "title": "Add a token bucket",
+       "detail": "capacity 5, refill 1 token per second"
+      },
+      {
+       "title": "Check three cases",
+       "detail": "burst, refill, idle"
+      }
+     ],
+     "risks": [
+      "An idle client may bank unlimited tokens"
+     ],
+     "files": [
+      "limiter.ts"
+     ],
+     "__smithersProvenanceSeq": 4
+    },
+    "cta": {
+     "description": "Next:",
+     "commands": [
+      {
+       "command": "smithers-fusions implement --session sf-demo",
+       "description": "Run the implementation fusion"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "kind": "cli",
+   "args": [
+    "implement",
+    "--session",
+    "sf-demo"
+   ],
+   "exitedOnItsOwn": false,
+   "logBeforeJson": true,
+   "output": {
+    "session": "sf-demo",
+    "phase": "implement",
+    "implementation": {
+     "summary": "Token bucket drafted",
+     "changes": [
+      {
+       "file": "limiter.ts",
+       "description": "Add createLimiter"
+      }
+     ],
+     "__smithersProvenanceSeq": 10
+    },
+    "cta": {
+     "description": "Next:",
+     "commands": [
+      {
+       "command": "smithers-fusions review --session sf-demo",
+       "description": "Run the review fusion"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "kind": "accept",
+   "exit": 1,
+   "lines": [
+    "ok   burst want=5 got=5",
+    "ok   refill want=2 got=2",
+    "FAIL idle want=5 got=65"
+   ]
+  },
+  {
+   "kind": "cli",
+   "args": [
+    "review",
+    "--session",
+    "sf-demo"
+   ],
+   "exitedOnItsOwn": false,
+   "logBeforeJson": true,
+   "output": {
+    "session": "sf-demo",
+    "phase": "review",
+    "verdict": {
+     "lgtm": false,
+     "summary": "1 check failed",
+     "issues": [
+      {
+       "severity": "high",
+       "file": "limiter.ts",
+       "description": "FAIL idle: want 5, got 65"
+      }
+     ],
+     "__smithersProvenanceSeq": 16
+    },
+    "lgtm": false,
+    "cta": {
+     "description": "Next:",
+     "commands": [
+      {
+       "command": "smithers-fusions fix --session sf-demo",
+       "description": "Run the fix fusion"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "kind": "cli",
+   "args": [
+    "fix",
+    "--session",
+    "sf-demo"
+   ],
+   "exitedOnItsOwn": false,
+   "logBeforeJson": true,
+   "output": {
+    "session": "sf-demo",
+    "phase": "fix",
+    "fix": {
+     "summary": "Cap the refill",
+     "changes": [
+      {
+       "file": "limiter.ts",
+       "description": "Clamp tokens with Math.min(capacity, ...)"
+      }
+     ],
+     "__smithersProvenanceSeq": 22
+    },
+    "cta": {
+     "description": "Next:",
+     "commands": [
+      {
+       "command": "smithers-fusions review --session sf-demo",
+       "description": "Review the fixed changes"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "kind": "accept",
+   "exit": 0,
+   "lines": [
+    "ok   burst want=5 got=5",
+    "ok   refill want=2 got=2",
+    "ok   idle want=5 got=5"
+   ]
+  },
+  {
+   "kind": "cli",
+   "args": [
+    "review",
+    "--session",
+    "sf-demo"
+   ],
+   "exitedOnItsOwn": false,
+   "logBeforeJson": true,
+   "output": {
+    "session": "sf-demo",
+    "phase": "done",
+    "verdict": {
+     "lgtm": true,
+     "summary": "All three checks pass",
+     "issues": [],
+     "__smithersProvenanceSeq": 28
+    },
+    "lgtm": true,
+    "cta": {
+     "description": "Done - LGTM",
+     "commands": [
+      {
+       "command": "smithers-fusions result --session sf-demo",
+       "description": "Show the final result"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "kind": "cli",
+   "args": [
+    "status",
+    "--session",
+    "sf-demo"
+   ],
+   "exitedOnItsOwn": true,
+   "logBeforeJson": false,
+   "output": {
+    "session": "sf-demo",
+    "status": "finished",
+    "phase": "done",
+    "iteration": 1,
+    "lgtm": true,
+    "pendingGate": null,
+    "needsResume": false
+   }
+  }
+ ]
+}
