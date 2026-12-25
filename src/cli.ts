@@ -102,7 +102,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       if (cur.needsResume) return needsResumeError(c, c.options.session);
       if (isTerminalPhase(cur.phase)) return terminalError(c, c.options.session, cur.phase);
       if (cur.phase !== "plan") {
-        return wrongPhase(c, c.options.session, commandFor(cur.phase), "Run the current phase command");
+        return wrongPhase(c, c.options.session, commandFor(cur), "Run the current phase command");
       }
 
       const st = await engine.advance(c.options.session);
@@ -140,7 +140,7 @@ export function createCli(deps?: Partial<CliDeps>) {
         );
       }
       if (cur.phase !== "implement" && cur.phase !== "fix") {
-        return wrongPhase(c, c.options.session, commandFor(cur.phase), "Run the current phase command");
+        return wrongPhase(c, c.options.session, commandFor(cur), "Run the current phase command");
       }
 
       const st = await engine.advance(c.options.session);
@@ -176,7 +176,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       if (cur.needsResume) return needsResumeError(c, c.options.session);
       if (isTerminalPhase(cur.phase)) return terminalError(c, c.options.session, cur.phase);
       if (!(cur.phase === "review" && cur.lgtm === false)) {
-        return wrongPhase(c, c.options.session, commandFor(cur.phase), "Run the current phase command");
+        return wrongPhase(c, c.options.session, commandFor(cur), "Run the current phase command");
       }
 
       const st = await engine.advance(c.options.session);
@@ -342,10 +342,11 @@ function splitList(value: string | undefined): string[] | undefined {
   return models.length > 0 ? models : undefined;
 }
 
-function commandFor(phase: string): string {
+function commandFor({ phase, lgtm }: EngineState): string {
   if (phase === "plan") return "implement";
   if (phase === "implement" || phase === "fix") return "review";
-  if (phase === "review") return "fix";
+  // Only a verdict with issues has something to fix; `review` acknowledges an LGTM.
+  if (phase === "review") return lgtm === false ? "fix" : "review";
   return "result";
 }
 
