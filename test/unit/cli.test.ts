@@ -923,9 +923,9 @@ describe("cli", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  test("fix on a review-phase run with lgtm true is wrong-phase and points to fix", async () => {
+  test("fix and implement on an unacknowledged LGTM review are wrong-phase and point to review", async () => {
     const dir = join("/tmp", `smithers-fusions-cli-fix-wrong-${Date.now()}-${Math.random()}`);
-    // phase review but lgtm !== false -> fix command rejects and commandFor("review") === "fix".
+    // An LGTM verdict has nothing to fix: only `review` can acknowledge its gate.
     const reviewedLgtm: EngineState = {
       runId: "unit",
       status: "waiting-approval",
@@ -940,9 +940,34 @@ describe("cli", () => {
     writeFileSync(engine.dbPathFor("unit"), "");
     (engine as { state: unknown }).state = async () => reviewedLgtm;
     const cli = createCli({ engine, fuseRaw });
-    const result = await runner(cli)(["fix", "--session", "unit"]);
+    for (const command of ["fix", "implement"]) {
+      const result = await runner(cli)([command, "--session", "unit"]);
+      expect(result.code).toBe("WRONG_PHASE");
+      expect(result.message).toContain("Run review --session unit.");
+      expect(result.cta.commands[0].command).toBe("smithers-fusions review --session unit");
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("implement on a review with issues is wrong-phase and points to fix", async () => {
+    const dir = join("/tmp", `smithers-fusions-cli-implement-wrong-${Date.now()}-${Math.random()}`);
+    const reviewedIssues: EngineState = {
+      runId: "unit",
+      status: "waiting-approval",
+      phase: "review",
+      pendingGate: "review-0-gate",
+      needsResume: false,
+      iteration: 0,
+      lgtm: false,
+      output: {},
+    };
+    const engine = fakeEngine(dir);
+    writeFileSync(engine.dbPathFor("unit"), "");
+    (engine as { state: unknown }).state = async () => reviewedIssues;
+    const cli = createCli({ engine, fuseRaw });
+    const result = await runner(cli)(["implement", "--session", "unit"]);
     expect(result.code).toBe("WRONG_PHASE");
-    expect(result.cta.commands[0].command).toContain("fix --session unit");
+    expect(result.cta.commands[0].command).toBe("smithers-fusions fix --session unit");
     rmSync(dir, { recursive: true, force: true });
   });
 

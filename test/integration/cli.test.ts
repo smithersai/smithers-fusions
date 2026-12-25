@@ -131,6 +131,26 @@ test("durable cli reports missing sessions and wrong phases", async () => {
   expect(wrong.code).toBe("WRONG_PHASE");
 }, 60_000);
 
+test("an LGTM review interrupted before its acknowledgement is finished by following the fix error", async () => {
+  const engine = new SmithersFusionsEngine({ dir: `${dir}-lgtm`, agentFor: makeStubAgentFor() });
+  const run = runner(createCli({ engine, fuseRaw }));
+
+  const { session } = await run(["plan", "task", "--panel", "stub", "--judge", "stub"]);
+  await run(["implement", "--session", session]);
+  await run(["review", "--session", session]);
+  await run(["fix", "--session", session]);
+  // `review` advances twice on LGTM. Stop after the first, as a killed process would.
+  const reviewed = await engine.advance(session);
+  expect(reviewed).toMatchObject({ phase: "review", pendingGate: "review-1-gate", lgtm: true });
+
+  const wrong = await run(["fix", "--session", session]);
+  expect(wrong.code).toBe("WRONG_PHASE");
+  expect(wrong.cta.commands[0].command).toBe(`smithers-fusions review --session ${session}`);
+
+  const done = await run(["review", "--session", session]);
+  expect(done).toMatchObject({ phase: "done", lgtm: true });
+}, 60_000);
+
 function runner(cli: ReturnType<typeof createCli>) {
   return async (argv: string[]) => {
     let out = "";
