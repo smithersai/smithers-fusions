@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A process killed after a gate decision was saved but before the next step started left the run stuck for good. `status` still showed the gate as pending, `resume` did nothing, and `implement`, `review`, `fix` and `reject` failed with `Node plan-gate is not waiting for approval`. Such a run now reports `needsResume`, and `resume` carries out the saved approval or denial.
+- Every successful command that ran a fusion (`plan`, `implement`, `review`, `fix`, `resume`, `reject`, `fuse`) printed its result and then never exited, so the calling agent's shell blocked until its own timeout. A `--mcp` server that had run a fusion likewise outlived its client. The CLI now closes smithers' task runtime when it is done; an MCP server first finishes the calls it already accepted.
 
 ## 0.1.1 - 2026-12-18
 
