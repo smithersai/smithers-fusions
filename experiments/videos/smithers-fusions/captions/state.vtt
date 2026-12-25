@@ -1,0 +1,65 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:05.500
+smithers-fusions asks several models the same question, then merges the answers into one.
+
+2
+00:00:05.500 --> 00:00:10.000
+This is where the project stands, from public records read on 25 December 2026.
+
+3
+00:00:10.000 --> 00:00:14.500
+Work began in June 2026, with 50 commits in two days.
+
+4
+00:00:14.500 --> 00:00:19.500
+Main then went quiet until December, when 9 more commits arrived.
+
+5
+00:00:19.500 --> 00:00:24.500
+Main is at 0.1.1, but the npm registry still serves 0.1.0 from June.
+
+6
+00:00:24.500 --> 00:00:30.500
+It matters: in our run, the npm version lost the judge's analysis. Main returned it.
+
+7
+00:00:30.500 --> 00:00:35.500
+npm counts 30 downloads in the last month, 8 of them in the last week.
+
+8
+00:00:35.500 --> 00:00:41.000
+No packages are listed as depending on it, and downloads are not the same as users.
+
+9
+00:00:41.000 --> 00:00:47.000
+Other tools now fuse or poll several models. All five we compared are downloaded more.
+
+10
+00:00:47.000 --> 00:00:51.500
+They serve different hosts, so read this as attention rather than quality.
+
+11
+00:00:51.500 --> 00:00:55.500
+For a single question, one command runs the whole fusion.
+
+12
+00:00:55.500 --> 00:01:01.500
+For a code change, every step is a fusion, and review repeats until it passes.
+
+13
+00:01:01.500 --> 00:01:06.000
+We ran the test suite at the current commit: all 190 tests pass.
+
+14
+00:01:06.000 --> 00:01:11.000
+The project also reports formal proofs and fuzzing, which we did not rerun.
+
+15
+00:01:11.000 --> 00:01:17.000
+Active users, stars and run counts were not available to us, so we give no figure.
+
+16
+00:01:17.000 --> 00:01:23.000
+Watch for the next npm release. It would put the December fixes in users' hands.
