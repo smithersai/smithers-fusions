@@ -1,6 +1,6 @@
 {
   "name": "smithers-fusions",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "Run model fusions locally. Fan a prompt across a panel of models, judge their answers, and synthesize one. Ships a plan -> implement -> review -> fix coding loop where every step is a fusion. Installable as an agent skill or used as a CLI. Powered by smithers + incur.",
   "license": "MIT",

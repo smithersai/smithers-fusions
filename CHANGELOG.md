@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 0.1.2 - 2026-12-26
+
 ### Fixed
+
+- Correct a model name and retry planning with the same session ID. A setup error no longer creates a database, and looking up a missing run leaves the ID available.
+- Failed plans and failed review acknowledgements report the error. After the last fix, review reports an exhausted budget and points to the final result.
+- Panelists, judges and synthesizers receive the output instructions for their role. Custom syntheses use the requested schema.
+- Preserve optional nested objects, literal JSON text and additional fields in loose schemas. Strict outputs no longer include workflow metadata.
+- Reject blank OpenRouter and compatible endpoint overrides before starting a request.
 
 - A process killed after a gate decision was saved but before the next step started left the run stuck for good. `status` still showed the gate as pending, `resume` did nothing, and `implement`, `review`, `fix` and `reject` failed with `Node plan-gate is not waiting for approval`. Such a run now reports `needsResume`, and `resume` carries out the saved approval or denial.
 - Every successful command that ran a fusion (`plan`, `implement`, `review`, `fix`, `resume`, `reject`, `fuse`) printed its result and then never exited, so the calling agent's shell blocked until its own timeout. A `--mcp` server that had run a fusion likewise outlived its client. The CLI now closes smithers' task runtime when it is done; an MCP server first finishes the calls it already accepted.
