@@ -167,3 +167,23 @@ describe("custom fusion prompt contracts", () => {
     expect(prompts[0]).not.toMatch(/\bcaveats\b/);
   }, 30_000);
 });
+
+describe("persisted custom synthesis", () => {
+  const run = <T extends z.ZodObject>(schema: T, output: unknown) => fuseWith({
+    prompt: "Choose the release",
+    panel: panelOf(),
+    judge: member("judge", judged),
+    synthesizer: member("synth", output),
+    schema,
+    retries: 0,
+  });
+
+  test("an optional nested object survives the agent and database round trip", async () => {
+    const schema = z.object({
+      summary: z.string().optional(),
+      details: z.object({ path: z.string() }).optional(),
+    });
+    const value = { details: { path: "src/main.ts" } };
+    expect((await run(schema, value)).output).toStrictEqual(value);
+  }, 30_000);
+});

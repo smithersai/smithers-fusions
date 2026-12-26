@@ -200,3 +200,97 @@ describe("SQL NULL for an absent optional field (regression: the row was dropped
     expect(safeCoerce(nullable, { note: null, tag: null })).toEqual({ note: null });
   });
 });
+
+describe("lossless schema-sensitive recovery", () => {
+  const optionalFields = z.object({ note: z.string().optional(), tag: z.string().optional() });
+
+  test("keeps literal JSON text when every field is optional", () => {
+    const value = { note: '{"port":8080}' };
+    expect(coerceToSchema(optionalFields, value)).toEqual(value);
+  });
+
+  test("keeps a literal '{}' string while dropping a null optional sibling", () => {
+    expect(coerceToSchema(optionalFields, { note: "{}", tag: null })).toEqual({ note: "{}" });
+  });
+
+  test("keeps a valid optional nested object that shares a field name with its parent", () => {
+    const schema = z.object({
+      title: z.string().optional(),
+      meta: z.object({ title: z.string().optional() }).optional(),
+    });
+    const value = { meta: { title: "x" } };
+    expect(coerceToSchema(schema, value)).toEqual(value);
+  });
+
+  test("unwraps one genuine all-optional payload but keeps two ambiguous ones", () => {
+    expect(coerceToSchema(optionalFields, { note: '{"note":"real","tag":"t"}', tag: null })).toEqual({
+      note: "real",
+      tag: "t",
+    });
+    const ambiguous = { note: '{"note":"x"}', tag: '{"tag":"y"}' };
+    expect(coerceToSchema(optionalFields, ambiguous)).toEqual(ambiguous);
+  });
+
+  test("preserves a literal JSON answer exactly while parsing a stringified array", () => {
+    const answer = '{ "port": 8080 }';
+    expect(coerceToSchema(fa, { answer, caveats: '["x"]' })).toEqual({ answer, caveats: ["x"] });
+  });
+
+  test("unwraps a double-encoded payload inside a whole-value JSON string", () => {
+    const real = { answer: "real", caveats: ["x"] };
+    const value = JSON.stringify({ answer: JSON.stringify(real), caveats: [] });
+    expect(coerceToSchema(fa, value)).toEqual(real);
+  });
+
+  test("re-stringifies a string field beneath an optional root schema", () => {
+    expect(safeCoerce(panelResponse.optional(), { model: "m", answer: { a: 1 } })).toEqual({
+      model: "m",
+      answer: '{"a":1}',
+    });
+  });
+
+  test("keeps nullable nulls and drops optional nulls beneath a readonly root schema", () => {
+    const schema = z.object({ note: z.string().nullable(), tag: z.string().optional() }).readonly();
+    expect(safeCoerce(schema, { note: null, tag: null })).toEqual({ note: null });
+  });
+
+  test("re-stringifies a string field beneath nested nullable/optional/readonly wrappers", () => {
+    const schema = z.object({ note: z.string().nullable().optional().readonly(), n: z.number() });
+    expect(safeCoerce(schema, { note: { a: 1 }, n: 3 })).toEqual({ note: '{"a":1}', n: 3 });
+  });
+
+  test("reports the exact nested field when a parsed JSON string fails validation", () => {
+    const value = JSON.stringify({
+      lgtm: false,
+      summary: "s",
+      issues: [{ severity: "fatal", description: "d" }],
+    });
+    expect(safeCoerce(reviewVerdict, value)).toBeUndefined();
+
+    let error: unknown;
+    try {
+      coerceToSchema(reviewVerdict, value);
+    } catch (cause) {
+      error = cause;
+    }
+    expect(error).toBeInstanceOf(z.ZodError);
+    if (error instanceof z.ZodError) expect(error.issues.map((issue) => issue.path)).toEqual([["issues", 0, "severity"]]);
+  });
+});
+
+describe("nested custom synthesis", () => {
+  const config = z.object({
+    limits: z.object({ rps: z.number() }).optional(),
+    note: z.string().optional(),
+  });
+  for (const value of [{ limits: { rps: 10 } }, { limits: '{"rps":10}' }, { limits: { rps: 10 }, note: null }]) {
+    test(`retains the optional object in ${JSON.stringify(value)}`, () => {
+      expect(coerceToSchema(config, value)).toStrictEqual({ limits: { rps: 10 } });
+    });
+  }
+
+  test("combines an already-decoded text field with an encoded array", () => {
+    expect(coerceToSchema(fa, { answer: { port: 8080 }, caveats: '["check"]' }))
+      .toEqual({ answer: '{"port":8080}', caveats: ["check"] });
+  });
+});

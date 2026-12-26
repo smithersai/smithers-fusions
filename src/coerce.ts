@@ -40,11 +40,8 @@ function tryCoerce<T>(schema: z.ZodType<T>, value: unknown): CoerceResult<T> {
   // 1. The whole value is a JSON string encoding the object.
   if (typeof value === "string") {
     const parsed = tryJson(value);
-    if (parsed !== undefined) {
-      const r = schema.safeParse(parsed);
-      if (r.success) return { ok: true, data: r.data };
-      candidate = parsed;
-    }
+    // The parsed object can itself contain a double-encoded field.
+    if (parsed !== undefined) candidate = parsed;
   }
 
   // 2. A single field holds the ENTIRE object (as an object or a JSON string).
@@ -62,74 +59,56 @@ function tryCoerce<T>(schema: z.ZodType<T>, value: unknown): CoerceResult<T> {
   //        and left the siblings empty; if a sibling carries real content,
   //        unwrapping would drop it, so the top-level object is kept as-is.
   if (isPlainObject(candidate)) {
+    const shape = objectShape(schema);
+    const fieldKeys = schemaFieldKeys(schema);
     const matches: { key: string; inner: Record<string, unknown> }[] = [];
     for (const [key, field] of Object.entries(candidate)) {
       const inner = isPlainObject(field) ? field : typeof field === "string" ? tryJson(field) : undefined;
-      if (isPlainObject(inner) && schema.safeParse(inner).success) matches.push({ key, inner });
+      if (!isPlainObject(inner)) continue;
+      // All-optional schemas can accept unrelated objects by discarding every
+      // key. A real wrapper must name a payload field, and an object that
+      // belongs in this field is data even if its keys overlap the parent.
+      if (fieldKeys.size && !Object.keys(inner).some((name) => fieldKeys.has(name))) continue;
+      if (accepts(shape?.[key], inner)) continue;
+      if (schema.safeParse(inner).success) matches.push({ key, inner });
     }
     if (matches.length === 1) {
       const { key, inner } = matches[0]!;
       // "Empty siblings" considers only schema-declared fields — persisted rows
       // carry non-schema metadata columns (run_id, node_id, iteration) that are
       // not part of the payload and must not block a genuine unwrap.
-      const fieldKeys = schemaFieldKeys(schema);
       const isSibling = (k: string): boolean => k !== key && (fieldKeys.size === 0 || fieldKeys.has(k));
       const siblingsEmpty = Object.entries(candidate).every(([k, v]) => !isSibling(k) || isEmptyish(v));
       if (siblingsEmpty) return { ok: true, data: schema.parse(inner) };
     }
   }
 
-  // Steps 3-5 on one candidate shape.
+  // Try the original shape, then repair individual fields.
   const attempt = (c: unknown): CoerceResult<T> | undefined => {
     // 3. Already valid as-is.
     const direct = schema.safeParse(c);
     if (direct.success) return { ok: true, data: direct.data };
 
-    // 4. Individual fields arrived as JSON strings — parse them, then validate.
+    // Decode structured fields and restore text in one pass. The same row
+    // can contain both forms. Leave JSON-looking prose byte-for-byte intact.
     if (isPlainObject(c)) {
-      let changed = false;
+      const stringKeys = stringFieldKeys(schema);
       const fixed: Record<string, unknown> = {};
+      let changed = false;
       for (const [key, field] of Object.entries(c)) {
-        if (typeof field === "string") {
+        let next = field;
+        if (stringKeys.has(key)) {
+          if (isPlainObject(field) || Array.isArray(field)) next = tryStringify(field) ?? field;
+        } else if (typeof field === "string") {
           const parsed = tryJson(field);
-          if (parsed !== undefined && typeof parsed === "object" && parsed !== null) {
-            fixed[key] = parsed;
-            changed = true;
-            continue;
-          }
+          if (isPlainObject(parsed) || Array.isArray(parsed)) next = parsed;
         }
-        fixed[key] = field;
+        fixed[key] = next;
+        if (next !== field) changed = true;
       }
       if (changed) {
         const r = schema.safeParse(fixed);
         if (r.success) return { ok: true, data: r.data };
-      }
-    }
-
-    // 5. The inverse of step 4: a field the schema declares as a string arrived as
-    //    an object/array. This is what `outputs.parseJsonLike` does to a column
-    //    whose value is legitimately JSON text (e.g. an `answer` that is itself a
-    //    JSON snippet) — it eagerly parses it to an object. Re-stringify those
-    //    fields so the schema's string requirement is satisfied again.
-    if (isPlainObject(c)) {
-      const stringKeys = stringFieldKeys(schema);
-      if (stringKeys.size > 0) {
-        let changed = false;
-        const fixed: Record<string, unknown> = {};
-        for (const [key, field] of Object.entries(c)) {
-          const text =
-            stringKeys.has(key) && (isPlainObject(field) || Array.isArray(field)) ? tryStringify(field) : undefined;
-          if (text !== undefined) {
-            fixed[key] = text;
-            changed = true;
-          } else {
-            fixed[key] = field;
-          }
-        }
-        if (changed) {
-          const r = schema.safeParse(fixed);
-          if (r.success) return { ok: true, data: r.data };
-        }
       }
     }
 
@@ -141,11 +120,11 @@ function tryCoerce<T>(schema: z.ZodType<T>, value: unknown): CoerceResult<T> {
 
   // 6. A persisted row encodes an ABSENT optional field as SQL NULL, which reads
   //    back as `null`; `z.string().optional()` rejects `null`. Drop null-valued
-  //    keys and try steps 3-5 again. A null the field's own schema accepts
+  //    keys and retry field recovery. A null the field's own schema accepts
   //    (`.nullable()`) is real data and is kept.
   if (isPlainObject(candidate)) {
     const shape = objectShape(schema);
-    const entries = Object.entries(candidate).filter(([key, field]) => field !== null || acceptsNull(shape?.[key]));
+    const entries = Object.entries(candidate).filter(([key, field]) => field !== null || accepts(shape?.[key], null));
     if (entries.length !== Object.keys(candidate).length) {
       const withoutNulls = attempt(Object.fromEntries(entries));
       if (withoutNulls) return withoutNulls;
@@ -163,15 +142,23 @@ function isEmptyish(value: unknown): boolean {
   return false;
 }
 
-/** The zod v4 object shape (`_zod.def.shape`), or undefined for non-objects. */
-function objectShape(schema: z.ZodType<unknown>): Record<string, unknown> | undefined {
-  return (schema as { _zod?: { def?: { shape?: Record<string, unknown> } } })._zod?.def?.shape;
+type SchemaDef = { type?: string; innerType?: unknown; shape?: Record<string, unknown> };
+const wrappers = new Set(["optional", "nullable", "default", "prefault", "readonly", "nonoptional"]);
+
+function unwrappedDef(schema: unknown): SchemaDef | undefined {
+  const defOf = (s: unknown) => (s as { _zod?: { def?: SchemaDef } } | undefined)?._zod?.def;
+  let def = defOf(schema);
+  while (def?.innerType && wrappers.has(def.type ?? "")) def = defOf(def.innerType);
+  return def;
 }
 
-/** True when a field schema validates `null` (e.g. `.nullable()`). */
-function acceptsNull(field: unknown): boolean {
+function objectShape(schema: z.ZodType<unknown>): Record<string, unknown> | undefined {
+  return unwrappedDef(schema)?.shape;
+}
+
+function accepts(field: unknown, value: unknown): boolean {
   const candidate = field as { safeParse?: (value: unknown) => { success: boolean } } | undefined;
-  return typeof candidate?.safeParse === "function" && candidate.safeParse(null).success;
+  return typeof candidate?.safeParse === "function" && candidate.safeParse(value).success;
 }
 
 /** All declared field keys; empty for non-object schemas. */
@@ -196,12 +183,7 @@ function stringFieldKeys(schema: z.ZodType<unknown>): Set<string> {
 }
 
 function isStringSchema(field: unknown): boolean {
-  let def = (field as { _zod?: { def?: { type?: string; innerType?: unknown } } })._zod?.def;
-  // Unwrap optional/nullable/default wrappers to reach the inner type.
-  while (def && (def.type === "optional" || def.type === "nullable" || def.type === "default") && def.innerType) {
-    def = (def.innerType as { _zod?: { def?: { type?: string; innerType?: unknown } } })._zod?.def;
-  }
-  return def?.type === "string";
+  return unwrappedDef(field)?.type === "string";
 }
 
 /**
