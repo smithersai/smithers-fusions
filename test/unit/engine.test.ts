@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { SmithersFusionsEngine, assertSafeRunId, deriveStateFromOutputs, withCommittedDecision } from "../../src/engine";
 import { MAX_REVIEW_ITERATIONS } from "../../src/pipeline";
 
@@ -192,4 +195,39 @@ describe("run id guard (regression: `--session ../../x` escaped the run director
   test("start() refuses an escaping id before creating anything", async () => {
     await expect(engine.start("task", { panel: ["a"], judge: "j" }, "../escape")).rejects.toThrow(/Invalid run id/);
   });
+});
+
+describe("durable session setup", () => {
+  for (const action of ["state", "advance", "resume"] as const) {
+    test(`${action} cannot create a missing session`, async () => {
+      const dir = mkdtempSync(join(tmpdir(), "sf-missing-"));
+      try {
+        const engine = new SmithersFusionsEngine({ dir });
+        await expect(engine[action]("unused")).rejects.toThrow(/not found/i);
+        expect(existsSync(engine.dbPathFor("unused"))).toBe(false);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+
+  for (const missing of ["panel-b", "judge", "synthesizer"]) {
+    test(`failure to resolve ${missing} leaves the session available`, async () => {
+      const dir = mkdtempSync(join(tmpdir(), "sf-setup-"));
+      try {
+        const engine = new SmithersFusionsEngine({
+          dir,
+          agentFor(id) {
+            if (id === missing) throw new Error(`unknown model ${id}`);
+            return { async generate() { throw new Error("generation before setup"); } };
+          },
+        });
+        const config = { panel: ["panel-a", "panel-b"], judge: "judge", synthesizer: "synthesizer" };
+        await expect(engine.start("task", config, "retry")).rejects.toThrow(`unknown model ${missing}`);
+        expect(existsSync(engine.dbPathFor("retry"))).toBe(false);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
 });

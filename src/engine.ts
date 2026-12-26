@@ -76,11 +76,13 @@ export class SmithersFusionsEngine {
     return join(this.dir, `${runId}.db`);
   }
 
-  private pipeline(runId: string) {
+  private pipeline(runId: string, starting?: AgentFor) {
+    const dbPath = this.dbPathFor(runId);
+    if (!starting && !existsSync(dbPath)) throw new Error(`Session not found: ${runId}`);
     // mode 0o700: the durable db holds the task, plan, code summaries, and model
     // outputs — keep it readable only by the owner on shared hosts.
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-    return buildPipeline(this.dbPathFor(runId), { agentFor: this.agentFor });
+    return buildPipeline(dbPath, { agentFor: starting ?? this.agentFor });
   }
 
   /** Close the per-operation SQLite handle so long-lived programmatic use of the
@@ -140,7 +142,17 @@ export class SmithersFusionsEngine {
           "or choose a new id to start a fresh run.",
       );
     }
-    const { workflow, api } = this.pipeline(runId);
+    // Resolve every role before SQLite reserves the session ID. Hand these
+    // instances to the first render, including distinct duplicate panel slots.
+    const panel = config.panel.map((id) => this.agentFor(id, "panelist"));
+    const judge = this.agentFor(config.judge, "judge");
+    const synth = this.agentFor(config.synthesizer || config.judge, "synthesizer");
+    let slot = 0;
+    const { workflow, api } = this.pipeline(runId, (model, role) => {
+      if (role === "judge") return judge;
+      if (role === "synthesizer") return synth;
+      return panel[slot++] ?? this.agentFor(model, role);
+    });
     try {
       const input: Record<string, unknown> = { task, panel: config.panel, judge: config.judge };
       if (config.synthesizer) input.synthesizer = config.synthesizer;

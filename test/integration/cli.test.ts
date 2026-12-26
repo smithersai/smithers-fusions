@@ -163,3 +163,44 @@ test("an LGTM review interrupted before its acknowledgement is finished by follo
   const done = await run(["review", "--session", session]);
   expect(done).toMatchObject({ phase: "done", lgtm: true });
 }, 60_000);
+
+test("plan can retry the same id after correcting an unknown model", async () => {
+  const stub = makeStubAgentFor();
+  const engine = new SmithersFusionsEngine({
+    dir,
+    agentFor(id) {
+      if (id === "typo") throw new Error("Unknown model typo");
+      return stub();
+    },
+  });
+  const run = runner(createCli({ engine, fuseRaw }));
+  const plan = (model: string) =>
+    run(["plan", "task", "--session", "retry-me", "--panel", "stub", "--judge", model]);
+  const failure = await plan("typo");
+  expect(await plan("stub")).toMatchObject({ session: "retry-me", phase: "plan" });
+  expect(failure.message).toContain("Unknown model typo");
+  expect((await plan("stub")).code).toBe("RUN_EXISTS");
+}, 30_000);
+
+test("setup keeps duplicate panel slots and judge roles distinct", async () => {
+  const calls: string[] = [];
+  const stub = makeStubAgentFor();
+  let slot = 0;
+  const engine = new SmithersFusionsEngine({
+    dir,
+    agentFor(id, role) {
+      const label = role === "panelist" ? `${id}-${slot++}` : `${id}-${role}`;
+      const agent = stub();
+      return {
+        supportsNativeStructuredOutput: true,
+        async generate(args) {
+          calls.push(label);
+          return agent.generate(args);
+        },
+      };
+    },
+  });
+  const state = await engine.start("task", { panel: ["a", "b", "a"], judge: "b" }, "roles");
+  expect(state.pendingGate).toBe("plan-gate");
+  expect(calls.sort()).toEqual(["a-0", "a-2", "b-1", "b-judge", "b-synthesizer"]);
+}, 30_000);
