@@ -16,12 +16,12 @@
   "src/engine.ts::lifecycleStatus": "9aaa1b37658df7ed",
   "src/fusion.ts::DEFAULT_RETRIES": "fc53cf1c729a04a6",
   "src/fusion.ts::DEFAULT_TIMEOUT_MS": "fc846772a4d6aecc",
-  "src/fusion.ts::fuseWith": "9f2a03ac26acb94e",
+  "src/fusion.ts::fuseWith": "e69e0256d719cc4f",
   "src/fusion.ts::isStructuredFailFastCandidate": "8505bc12281b34aa",
   "src/fusion.ts::schemaFailFastAgent": "7709f8c275c7d4af",
   "src/fusion.ts::structuredOutputFromResult": "379d2b2c38b94d65",
   "src/outputs.ts::assertSafeTableName": "0e2656941abb15f1",
   "src/outputs.ts::readOutputs": "7acb5b18bb4bdbbb",
   "src/pipeline.ts::MAX_REVIEW_ITERATIONS": "8e1dc688021cdd37",
-  "src/pipeline.ts::buildPipeline": "d517e233f5473089"
+  "src/pipeline.ts::buildPipeline": "7789fc5015625ebf"
 }
