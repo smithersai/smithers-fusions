@@ -54,6 +54,25 @@ describe("cli", () => {
     expect(fused.cta).toBeUndefined();
   });
 
+  test("failed planning directs the caller to the generated run's result", async () => {
+    const engine = fakeEngine();
+    engine.start = async () => ({
+      runId: "generated-id",
+      phase: "plan",
+      status: "failed",
+      pendingGate: null,
+      needsResume: false,
+      iteration: 0,
+      lgtm: null,
+      output: undefined,
+    });
+    const run = runner(createCli({ engine, fuseRaw }));
+    const result = await run(["plan", "task", "--panel", "stub", "--judge", "stub"]);
+    expect(result.code).toBe("FUSION_FAILED");
+    expect(result.retryable).toBe(false);
+    expect(result.cta.commands[0].command).toBe("smithers-fusions result --session generated-id");
+  });
+
   test("reports missing sessions before advancing", async () => {
     const dir = join("/tmp", `smithers-fusions-cli-unit-${Date.now()}-${Math.random()}`);
     const cli = createCli({ engine: fakeEngine(dir), fuseRaw });

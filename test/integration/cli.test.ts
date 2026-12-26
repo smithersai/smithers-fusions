@@ -6,7 +6,7 @@ import type { FuseResult } from "../../src/fusion";
 import type { Judgment } from "../../src/schemas";
 import type { AgentLike } from "../../src/types";
 
-function makeStubAgentFor(): () => AgentLike {
+function makeStubAgentFor({ invalidPlan = false } = {}): () => AgentLike {
   let reviewCount = 0;
   const cannedFor = (schema: unknown): unknown => {
     const verdict = {
@@ -32,6 +32,7 @@ function makeStubAgentFor(): () => AgentLike {
     const parse = (schema as { safeParse?: (v: unknown) => { success: boolean } } | undefined)?.safeParse;
     for (const candidate of candidates) {
       if (parse?.(candidate)?.success) {
+        if (invalidPlan && candidate && typeof candidate === "object" && "steps" in candidate) return {};
         if (candidate === verdict) reviewCount += 1;
         return candidate;
       }
@@ -66,6 +67,17 @@ const fuseRaw = async (): Promise<FuseResult> => ({
 
 const dir = `/tmp/of-cli-${process.pid}-${Math.floor(Math.random() * 1e6)}`;
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+test("invalid synthesis fails the plan command and leaves an inspectable run", async () => {
+  const engine = new SmithersFusionsEngine({ dir, agentFor: makeStubAgentFor({ invalidPlan: true }) });
+  const run = runner(createCli({ engine, fuseRaw }));
+  const session = "bad-plan";
+  const result = await run(["plan", "task", "--panel", "stub", "--judge", "stub", "--session", session]);
+  expect(await engine.state(session)).toMatchObject({ phase: "plan", status: "failed", needsResume: false });
+  expect(result.code).toBe("FUSION_FAILED");
+  expect(result.cta.commands[0].command).toBe(`smithers-fusions result --session ${session}`);
+  expect((await run(["result", "--session", session])).phase).toBe("plan");
+}, 60_000);
 
 test("durable cli drives the full start→implement→review→fix→review→done loop", async () => {
   const engine = new SmithersFusionsEngine({ dir, agentFor: makeStubAgentFor() });

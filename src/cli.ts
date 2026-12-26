@@ -81,6 +81,7 @@ export function createCli(deps?: Partial<CliDeps>) {
         }
         throw e;
       }
+      if (st.status === "failed") return fusionFailedError(c, st.runId, st.phase);
       if (st.needsResume) return needsResumeError(c, st.runId);
       return c.ok(
         { session: st.runId, phase: st.phase, plan: st.output },
