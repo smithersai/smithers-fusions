@@ -53,6 +53,7 @@ elab "#audit_proof " id:ident : command => do
 #audit_proof Fusions.bare_keyed_provider_needs_model
 #audit_proof Fusions.unknown_text_uses_registry
 #audit_proof Fusions.subscription_never_keyed
+#audit_proof Fusions.blank_endpoint_rejected
 -- Panel and judge
 #audit_proof Fusions.panel_ids_distinct
 #audit_proof Fusions.pick_free

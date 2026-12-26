@@ -100,7 +100,7 @@ structure Env where
   accountExists : Bool
   /-- `listAccounts()` holds an account of the named subscription provider. -/
   providerAccount : Bool
-  /-- `OPENAI_BASE_URL` or `OPENAI_API_BASE` is set. -/
+  /-- First defined compat endpoint is non-blank after trimming. -/
   baseUrl : Bool
 
 /-- The backend `agentFromNormalized` selects, or the error it throws. -/
@@ -130,6 +130,16 @@ def truthy : Option Str → Bool
   | some (_ :: _) => true
   | _ => false
 
+/-- Once a model is selected, a supplied URL takes precedence even when blank.
+    The booleans denote non-blank strings after trimming. A string spec cannot
+    supply an override. OpenRouter has a built-in URL and compat uses the environment. -/
+def endpointRoute (backend : Route) (override : Option Bool) (fallback : Bool) : Route :=
+  if override.getD fallback then backend else .needBaseUrl
+
+theorem blank_endpoint_rejected (backend : Route) (fallback : Bool) :
+    endpointRoute backend (some false) fallback = .needBaseUrl := by
+  rfl
+
 /-- `agentFromNormalized`. -/
 def route (n : Norm) (e : Env) : Route :=
   if truthy n.account then
@@ -144,8 +154,8 @@ def route (n : Norm) (e : Env) : Route :=
         match p with
         | .anthropic => .anthropic
         | .openai => .openai
-        | .openrouter => .openrouter
-        | _ => if e.baseUrl then .compat else .needBaseUrl
+        | .openrouter => endpointRoute .openrouter none true
+        | _ => endpointRoute .compat none e.baseUrl
       else .needModel
 
 /-! ## Splitting -/

@@ -231,9 +231,13 @@ function agentFromNormalized(n: NormalizedModelSpec, env: NodeJS.ProcessEnv): Ag
   // 4. OpenRouter (opt-in) — its OpenAI-compatible endpoint, one key for the catalog.
   if (provider === "openrouter") {
     if (!n.model) throw needModelError("openrouter");
+    const baseURL = n.baseURL ?? OPENROUTER_BASE_URL;
+    if (!baseURL.trim()) {
+      throw new Error(`"openrouter:${n.model}" needs a base URL — omit baseURL for the default endpoint or pass a non-blank URL.`);
+    }
     return new OpenAIAgent({
       model: n.model,
-      baseURL: n.baseURL ?? OPENROUTER_BASE_URL,
+      baseURL,
       apiKey: n.apiKey ?? env.OPENROUTER_API_KEY,
       instructions: n.instructions,
       nativeStructuredOutput: false,
@@ -244,7 +248,7 @@ function agentFromNormalized(n: NormalizedModelSpec, env: NodeJS.ProcessEnv): Ag
   if (provider === "openai-compatible") {
     if (!n.model) throw needModelError("compat");
     const baseURL = n.baseURL ?? env.OPENAI_BASE_URL ?? env.OPENAI_API_BASE;
-    if (!baseURL) {
+    if (!baseURL?.trim()) {
       throw new Error(
         `"compat:${n.model}" needs a base URL — set OPENAI_BASE_URL (and OPENAI_API_KEY), or pass baseURL in an object spec.`,
       );

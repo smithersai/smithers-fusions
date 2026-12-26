@@ -975,7 +975,7 @@ def routing_defs() -> str:
 ; --- src/agents.ts agentFromNormalized ---
 (declare-const accountExists Bool)    ; getAccount(label) is defined
 (declare-const providerAccount Bool)  ; a registered account of the subscription provider exists
-(declare-const baseUrl Bool)          ; OPENAI_BASE_URL / OPENAI_API_BASE is set
+(declare-const baseUrl Bool)          ; first defined compat endpoint is non-blank
 (define-fun isSubscription ((p Int)) Bool (or {subs}))  ; own(SUBSCRIPTION_CLASSES, p)
 ; Routes: 0 account, 1 unknown-model error, 2 subscription via registered account,
 ;         3 subscription via default CLI login, 4 anthropic SDK, 5 openai SDK, 6 openrouter,
@@ -997,6 +997,27 @@ ROUTING_SOURCES = [R_PARSE_SPEC, R_DISPATCH, R_OWN, R_KEYWORDS, R_SUB_CLASSES]
 
 def routing_theorems() -> List[Theorem]:
     ts: List[Theorem] = []
+    ts.append(
+        Theorem(
+            name="routing_blank_endpoint_rejected",
+            claim=(
+                "For an OpenRouter or compatible object with a model, a blank explicit URL "
+                "is rejected even if the provider default or environment would supply a URL."
+            ),
+            decls="""; Boolean URL values mean non-blank after trimming.
+(declare-const openRouter Bool)
+(declare-const hasOverride Bool)
+(declare-const overrideValid Bool)
+(declare-const envValid Bool)
+(define-fun fallback () Bool (or openRouter envValid))
+(define-fun selected () Bool (ite hasOverride overrideValid fallback))
+(define-fun route () Int (ite selected (ite openRouter 6 7) 9))""",
+            hyps=[("a blank explicit URL", "(and hasOverride (not overrideValid))")],
+            goal="(= route 9)",
+            sources=[R_DISPATCH],
+            logic="QF_LIA",
+        )
+    )
     keyed_tokens = [token for token, provider in KEYWORDS if provider in KEYED]
     ts.append(
         Theorem(

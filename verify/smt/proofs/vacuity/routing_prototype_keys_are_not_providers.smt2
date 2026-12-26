@@ -38,7 +38,7 @@
 ; --- src/agents.ts agentFromNormalized ---
 (declare-const accountExists Bool)    ; getAccount(label) is defined
 (declare-const providerAccount Bool)  ; a registered account of the subscription provider exists
-(declare-const baseUrl Bool)          ; OPENAI_BASE_URL / OPENAI_API_BASE is set
+(declare-const baseUrl Bool)          ; first defined compat endpoint is non-blank
 (define-fun isSubscription ((p Int)) Bool (or (= p 0) (= p 1) (= p 2) (= p 3) (= p 4)))  ; own(SUBSCRIPTION_CLASSES, p)
 ; Routes: 0 account, 1 unknown-model error, 2 subscription via registered account,
 ;         3 subscription via default CLI login, 4 anthropic SDK, 5 openai SDK, 6 openrouter,

@@ -121,6 +121,30 @@ describe("resolveAgent", () => {
     expect(typeof agent.generate).toBe("function");
   });
 
+  for (const provider of ["openrouter", "openai-compatible"] as const) {
+    for (const baseURL of ["", "  ", "\t\n"]) {
+      test(`${provider} rejects a blank override ${JSON.stringify(baseURL)} even with a fallback`, () => {
+        const spec = { provider, model: "vendor/model", baseURL };
+        expect(() => resolveAgent(spec, { ...env, OPENAI_BASE_URL: "http://localhost:11434/v1" }))
+          .toThrow(/needs a base URL/);
+      });
+    }
+
+    test(`${provider} keeps the missing-model diagnostic ahead of URL validation`, () => {
+      expect(() => resolveAgent({ provider, baseURL: "" }, env)).toThrow(/needs a model/);
+    });
+  }
+
+  test("omitting the OpenRouter override still selects its default endpoint", () => {
+    expect(isAgentLike(resolveAgent({ provider: "openrouter", model: "vendor/model" }, env))).toBe(true);
+  });
+
+  test("a blank primary compat environment value does not silently route to the fallback", () => {
+    expect(() => resolveAgent("compat:local", {
+      ...env, OPENAI_BASE_URL: " ", OPENAI_API_BASE: "http://localhost:11434/v1",
+    })).toThrow(/needs a base URL/);
+  });
+
   test("resolves a generic OpenAI-compatible endpoint", () => {
     const agent = resolveAgent("compat:llama3", {
       ...env,
