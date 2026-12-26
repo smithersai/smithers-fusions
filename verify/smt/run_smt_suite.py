@@ -248,6 +248,7 @@ R_DISPATCH = fn(AGENTS, "agentFromNormalized")
 R_DEFAULT_PANEL = fn(AGENTS, "defaultPanel")
 R_DEFAULT_JUDGE = fn(AGENTS, "defaultJudge")
 R_FUSE_WITH = fn(FUSION, "fuseWith")
+R_STORAGE = fn(FUSION, "synthesisStorage")
 R_FAIL_FAST = fn(FUSION, "schemaFailFastAgent")
 R_STRUCTURED = fn(FUSION, "structuredOutputFromResult")
 R_CANDIDATE = fn(FUSION, "isStructuredFailFastCandidate")
@@ -1297,7 +1298,10 @@ def misc_theorems() -> List[Theorem]:
             ),
             decls="""; --- src/fusion.ts fuseWith (after the run) ---
 (declare-const outputRow Bool)        ; loadOutputs(...).synthesis.at(-1) !== undefined
-(declare-const outputCoerces Bool)    ; coerceToSchema(schema, outputRow) does not throw
+(declare-const packed Bool)           ; strict or open object stored in a payload column
+(declare-const payloadCoerces Bool)   ; coerceToSchema(schema, outputRow.payload) succeeds
+(declare-const flatCoerces Bool)      ; coerceToSchema(schema, outputRow) succeeds
+(define-fun outputCoerces () Bool (ite packed payloadCoerces flatCoerces))
 (declare-const outputValid Bool)      ; the schema accepts the value coerceToSchema returned
 (declare-const judgmentRow Bool)      ; loadOutputs(...).judgment.at(-1) !== undefined
 (declare-const judgmentRecovers Bool) ; safeCoerce(judgment, row) !== undefined
@@ -1321,10 +1325,12 @@ def misc_theorems() -> List[Theorem]:
                     "(=> panelRowKept panelRowValid)",
                     "(=> (not outputRow) throwsFusionError)",
                     "(=> (not outputCoerces) throwsFusionError)",
+                    "(=> (and packed (not payloadCoerces)) throwsFusionError)",
+                    "(=> (and (not packed) (not flatCoerces)) throwsFusionError)",
                     "(=> (and outputRow outputCoerces (not judgmentRow)) returns)",
                 ]
             ),
-            sources=[R_FUSE_WITH, R_COERCE, R_SAFE_COERCE],
+            sources=[R_FUSE_WITH, R_STORAGE, R_COERCE, R_SAFE_COERCE],
             notes="A decision-table transcription: its value is the source pin on fuseWith and the coercers.",
             logic="QF_LIA",
         )

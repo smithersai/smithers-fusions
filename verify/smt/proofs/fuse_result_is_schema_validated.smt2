@@ -11,6 +11,7 @@
 ;;   A decision-table transcription: its value is the source pin on fuseWith and the coercers.
 ;; Models  :
 ;;   src/fusion.ts::fuseWith  (pinned in verify/smt/model_pins.json)
+;;   src/fusion.ts::synthesisStorage  (pinned in verify/smt/model_pins.json)
 ;;   src/coerce.ts::coerceToSchema  (pinned in verify/smt/model_pins.json)
 ;;   src/coerce.ts::safeCoerce  (pinned in verify/smt/model_pins.json)
 ;; Method  : assert the hypotheses and the NEGATION of the claim. `unsat` means no
@@ -22,7 +23,10 @@
 
 ; --- src/fusion.ts fuseWith (after the run) ---
 (declare-const outputRow Bool)        ; loadOutputs(...).synthesis.at(-1) !== undefined
-(declare-const outputCoerces Bool)    ; coerceToSchema(schema, outputRow) does not throw
+(declare-const packed Bool)           ; strict or open object stored in a payload column
+(declare-const payloadCoerces Bool)   ; coerceToSchema(schema, outputRow.payload) succeeds
+(declare-const flatCoerces Bool)      ; coerceToSchema(schema, outputRow) succeeds
+(define-fun outputCoerces () Bool (ite packed payloadCoerces flatCoerces))
 (declare-const outputValid Bool)      ; the schema accepts the value coerceToSchema returned
 (declare-const judgmentRow Bool)      ; loadOutputs(...).judgment.at(-1) !== undefined
 (declare-const judgmentRecovers Bool) ; safeCoerce(judgment, row) !== undefined
@@ -48,6 +52,8 @@
     (=> panelRowKept panelRowValid)
     (=> (not outputRow) throwsFusionError)
     (=> (not outputCoerces) throwsFusionError)
+    (=> (and packed (not payloadCoerces)) throwsFusionError)
+    (=> (and (not packed) (not flatCoerces)) throwsFusionError)
     (=> (and outputRow outputCoerces (not judgmentRow)) returns))))
 
 (check-sat)

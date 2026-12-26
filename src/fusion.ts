@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { createSmithers, loadOutputs, runWorkflow, SmithersErrorInstance } from "smithers-orchestrator";
 import { jsx as rawJsx, jsxs as rawJsxs } from "smithers-orchestrator/jsx-runtime";
-import type { z } from "zod";
+import { z } from "zod";
 import { buildPanel, defaultJudge, resolveAgent, resolveModelSpec } from "./agents";
 import { coerceToSchema, safeCoerce } from "./coerce";
 import { FusionError } from "./errors";
@@ -178,6 +178,35 @@ export async function fuse(input: FuseInput): Promise<FuseResult> {
   };
 }
 
+// Strict and open objects cannot share a flat row with workflow metadata.
+// The SDK receives the caller's original schema. Only the task's validated
+// output is packed, so the SQLite table can store arbitrary keys in one column.
+function synthesisStorage(schema: z.ZodObject, agent: AgentLike) {
+  const guarded = schemaFailFastAgent(agent);
+  if (!schema.def.catchall) return { table: schema, agent: guarded, packed: false };
+
+  const table = z.object({ payload: schema });
+  const native = "supportsNativeStructuredOutput" in agent && agent.supportsNativeStructuredOutput;
+  // Smithers extracts text against the original shape before packing the row.
+  const outputSchema = native ? table : schema.overwrite((value) => ({ payload: value }));
+
+  // Wrap native results before Smithers reserves runId, nodeId and iteration.
+  const forward = new Proxy(guarded, {
+    get(target, prop, receiver) {
+      if (prop !== "generate") return Reflect.get(target, prop, receiver);
+      return async (args?: unknown) => {
+        const result = await target.generate(
+          args && typeof args === "object" ? { ...args, outputSchema: schema } : args,
+        );
+        if (!native) return result;
+        const output = structuredOutputFromResult(result);
+        return output.present ? replaceStructuredOutput(result, output.field, { payload: output.value }) : result;
+      };
+    },
+  });
+  return { table, outputSchema, agent: forward, packed: true };
+}
+
 export async function fuseWith<TSchema extends z.ZodObject<any>>(
   input: FuseWithInput<TSchema>,
 ): Promise<FuseWithResult<TSchema>> {
@@ -198,7 +227,8 @@ export async function fuseWith<TSchema extends z.ZodObject<any>>(
   const createSmithersLite = createSmithers as unknown as CreateSmithersLite;
   const runWorkflowLite = runWorkflow as unknown as WorkflowRunner;
   const runPromiseLite = Effect.runPromise as unknown as (effect: unknown) => Promise<{ status: RunStatus }>;
-  const kit = createSmithersLite({ panelResponse, judgment, synthesis: input.schema }, { dbPath });
+  const storage = synthesisStorage(input.schema, input.synthesizer.agent);
+  const kit = createSmithersLite({ panelResponse, judgment, synthesis: storage.table }, { dbPath });
   const { Workflow, Sequence, Parallel, Task, smithers, outputs } = kit;
   const fields = input.schema === finalAnswer ? undefined : Object.keys(input.schema.shape);
   const wf = smithers((ctx) => {
@@ -253,7 +283,8 @@ export async function fuseWith<TSchema extends z.ZodObject<any>>(
             {
               id: "synthesize",
               output: outputs.synthesis,
-              agent: schemaFailFastAgent(input.synthesizer.agent),
+              outputSchema: storage.outputSchema,
+              agent: storage.agent,
               retries,
               timeoutMs,
               continueOnFail: true,
@@ -316,7 +347,8 @@ export async function fuseWith<TSchema extends z.ZodObject<any>>(
   }
   let output: z.infer<TSchema>;
   try {
-    output = coerceToSchema(input.schema, outputRow) as z.infer<TSchema>;
+    const data = storage.packed ? outputRow.payload : outputRow;
+    output = coerceToSchema(input.schema, data) as z.infer<TSchema>;
   } catch (cause) {
     throw new FusionError(
       `Fusion synthesizer output did not match the expected schema (run ${runId}).`,

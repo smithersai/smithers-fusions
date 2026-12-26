@@ -178,6 +178,16 @@ describe("persisted custom synthesis", () => {
     retries: 0,
   });
 
+  test("a strict schema accepts its original payload without storage columns", async () => {
+    const schema = z.strictObject({ title: z.string(), note: z.string().optional() });
+    expect((await run(schema, { title: "T" })).output).toStrictEqual({ title: "T" });
+  }, 30_000);
+
+  test("a loose schema returns no workflow metadata", async () => {
+    const schema = z.looseObject({ title: z.string() });
+    expect((await run(schema, { title: "T" })).output).toStrictEqual({ title: "T" });
+  }, 30_000);
+
   test("an optional nested object survives the agent and database round trip", async () => {
     const schema = z.object({
       summary: z.string().optional(),
@@ -185,5 +195,86 @@ describe("persisted custom synthesis", () => {
     });
     const value = { details: { path: "src/main.ts" } };
     expect((await run(schema, value)).output).toStrictEqual(value);
+  }, 30_000);
+
+  test("a loose schema preserves additional fields supplied by the agent", async () => {
+    const value = { title: "T", extra: { n: 1 } };
+    expect((await run(z.looseObject({ title: z.string() }), value)).output).toStrictEqual(value);
+  }, 30_000);
+  test("a typed catchall retains its validated values", async () => {
+    const schema = z.object({ size: z.number() }).catchall(z.number());
+    const value = { size: 5, count: 3 };
+    expect((await run(schema, value)).output).toStrictEqual(value);
+  }, 30_000);
+
+  test("user fields named like internal metadata survive without overwriting the run", async () => {
+    const value = { title: "T", runId: "my-run", nodeId: "my-node", iteration: 22, payload: "report" };
+    expect((await run(z.looseObject({ title: z.string() }), value)).output).toStrictEqual(value);
+  }, 30_000);
+
+  test("a native agent sees the original public schema", async () => {
+    const schema = z.looseObject({ title: z.string() });
+    const value = { title: "T", owner: "sample" };
+    const synthesizer = {
+      ...member("synth", value),
+      agent: {
+        supportsNativeStructuredOutput: true,
+        async generate(args?: unknown) {
+          if (!args || typeof args !== "object" || !("outputSchema" in args) || args.outputSchema !== schema) {
+            throw new Error("expected the caller's schema");
+          }
+          return { output: schema.parse(value) };
+        },
+      },
+    };
+    const result = await fuseWith({
+      prompt: "Choose the release", panel: panelOf(), judge: member("judge", judged), schema, synthesizer, retries: 0,
+    });
+    expect(result.output).toStrictEqual(value);
+  }, 30_000);
+
+  test("a plain text agent can supply additional fields", async () => {
+    const value = { title: "T", extra: "included" };
+    const result = await fuseWith({
+      prompt: "Choose the release",
+      panel: panelOf(),
+      judge: member("judge", judged),
+      synthesizer: {
+        id: "text", spec: "text",
+        agent: { async generate() { return { text: JSON.stringify(value) }; } },
+      },
+      schema: z.looseObject({ title: z.string() }),
+      retries: 0,
+    });
+    expect(result.output).toStrictEqual(value);
+  }, 30_000);
+
+  for (const native of [true, false]) {
+    test(`structured output with native support set to ${native} keeps its extra fields`, async () => {
+      const value = { title: "release", count: 8 };
+      const agent = {
+        supportsNativeStructuredOutput: native,
+        async generate() { return native ? { _output: value } : { output: value }; },
+      };
+      const result = await fuseWith({
+        prompt: "Choose the release", panel: panelOf(), judge: member("judge", judged),
+        synthesizer: { id: "synth", spec: "synth", agent },
+        schema: z.looseObject({ title: z.string() }), retries: 0,
+      });
+      expect(result.output).toStrictEqual(value);
+    }, 30_000);
+  }
+
+  test("strict synthesis rejects undeclared agent fields", async () => {
+    const schema = z.strictObject({ title: z.string() });
+    await expect(run(schema, { title: "T", unrelated: 42 })).rejects.toThrow(/no synthesized output/);
+  }, 30_000);
+
+  test("two calls can share a loose schema without mixing their extra fields", async () => {
+    const schema = z.looseObject({ title: z.string() });
+    const first = { title: "T", labels: ["one"] };
+    const second = { title: "T", labels: ["two"] };
+    const results = await Promise.all([run(schema, first), run(schema, second)]);
+    expect(results.map((result) => result.output)).toStrictEqual([first, second]);
   }, 30_000);
 });
