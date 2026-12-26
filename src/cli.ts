@@ -132,25 +132,29 @@ export function createCli(deps?: Partial<CliDeps>) {
       if (cur.status === "failed") return fusionFailedError(c, c.options.session, cur.phase);
       if (cur.needsResume) return needsResumeError(c, c.options.session);
       if (isTerminalPhase(cur.phase)) return terminalError(c, c.options.session, cur.phase);
-      if (cur.phase === "review" && cur.pendingGate && cur.lgtm === true) {
-        const done = await engine.advance(c.options.session);
-        if (done.status === "failed") return fusionFailedError(c, c.options.session, done.phase);
-        return c.ok(
-          { session: c.options.session, phase: done.phase, verdict: cur.output, lgtm: true },
-          { cta: nextCta("Done - LGTM", `result --session ${c.options.session}`, "Show the final result") },
-        );
-      }
-      if (cur.phase !== "implement" && cur.phase !== "fix") {
+      // An LGTM whose acknowledgement never ran: skip straight to acknowledging it.
+      const unacknowledged = cur.phase === "review" && cur.pendingGate !== null && cur.lgtm === true;
+      if (!unacknowledged && cur.phase !== "implement" && cur.phase !== "fix") {
         return wrongPhase(c, c.options.session, commandFor(cur), "Run the current phase command");
       }
 
-      const st = await engine.advance(c.options.session);
+      const st = unacknowledged ? cur : await engine.advance(c.options.session);
       if (st.status === "failed") return fusionFailedError(c, c.options.session, st.phase);
       // No verdict produced (e.g. the review synth failed): the run is now
       // mid-flight. Don't pretend lgtm:false and send the user to `fix`.
       if (st.needsResume || st.lgtm === null) return needsResumeError(c, c.options.session);
+      if (st.phase === "exhausted") {
+        // Approving the last fix ended the run. No review ran, so there is no
+        // verdict; st.output is the last fix, which `result` shows.
+        return c.ok(
+          { session: c.options.session, phase: st.phase, verdict: null, lgtm: false },
+          { cta: nextCta("Review budget exhausted:", `result --session ${c.options.session}`, "Show the last fix") },
+        );
+      }
       if (st.lgtm === true) {
         const done = await engine.advance(c.options.session);
+        if (done.status === "failed") return fusionFailedError(c, c.options.session, done.phase);
+        if (done.needsResume) return needsResumeError(c, c.options.session);
         return c.ok(
           { session: c.options.session, phase: done.phase, verdict: st.output, lgtm: true },
           { cta: nextCta("Done - LGTM", `result --session ${c.options.session}`, "Show the final result") },

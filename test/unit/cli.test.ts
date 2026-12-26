@@ -150,6 +150,36 @@ describe("cli", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  for (const stranded of [false, true]) {
+    for (const failed of [true, false]) {
+      test(`${stranded ? "stranded" : "fresh"} LGTM acknowledgement ${failed ? "fails" : "is interrupted"}`, async () => {
+        const dir = mkdtempSync(join(tmpdir(), "sf-review-ack-"));
+        try {
+          const engine = fakeEngine(dir);
+          writeFileSync(engine.dbPathFor("unit"), "");
+          const review: EngineState = {
+            runId: "unit", status: "waiting-approval", phase: "review", pendingGate: "review-0-gate",
+            needsResume: false, iteration: 0, lgtm: true, output: { lgtm: true, summary: "ok", issues: [] },
+          };
+          engine.state = async () => stranded ? review : {
+            ...review, phase: "implement", lgtm: null, pendingGate: "impl-gate",
+          };
+          let advances = 0;
+          engine.advance = async () => {
+            if (++advances === 1 && !stranded) return review;
+            return { ...review, pendingGate: null, needsResume: !failed, status: failed ? "failed" : "running" };
+          };
+          const result = await runner(createCli({ engine, fuseRaw }))(["review", "--session", "unit"]);
+          expect(result.code).toBe(failed ? "FUSION_FAILED" : "NEEDS_RESUME");
+          expect(result.retryable).toBe(!failed);
+          expect(advances).toBe(stranded ? 1 : 2);
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      });
+    }
+  }
+
   test("review auto-acknowledges a stranded LGTM review gate instead of routing to fix", async () => {
     const dir = join("/tmp", `smithers-fusions-cli-stranded-lgtm-${Date.now()}-${Math.random()}`);
     const stranded: EngineState = {

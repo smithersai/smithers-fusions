@@ -1,5 +1,8 @@
 import { afterAll, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { createCli } from "../../src/cli";
+import { MAX_REVIEW_ITERATIONS } from "../../src/pipeline";
+import { runner } from "./fixtures/cli-runner";
 import { SmithersFusionsEngine } from "../../src/engine";
 import type { AgentLike } from "../../src/types";
 
@@ -143,11 +146,19 @@ test("exhausting the review→fix budget ends in 'exhausted', never a false 'don
   const engine = new SmithersFusionsEngine({ dir, agentFor });
   const runId = "run-exhaust";
   await engine.start("task", { panel: ["a"], judge: "j" }, runId);
-  // Drive the run until it stops progressing (each advance clears one gate).
+  // Leave the final fix for the public review command to approve.
+  const lastGate = `fix-${MAX_REVIEW_ITERATIONS - 1}-gate`;
   let st = await engine.state(runId);
-  for (let i = 0; i < 40 && st.pendingGate; i++) {
+  for (let i = 0; i < 2 * MAX_REVIEW_ITERATIONS + 2 && st.pendingGate !== lastGate; i++) {
     st = await engine.advance(runId);
   }
+  expect(st.pendingGate).toBe(lastGate);
+  const run = runner(createCli({ engine }));
+  const response = await run(["review", "--session", runId]);
+  st = await engine.state(runId);
+  expect(response).toMatchObject({ phase: "exhausted", lgtm: false, verdict: null });
+  expect(response.cta.commands[0].command).toBe(`smithers-fusions result --session ${runId}`);
+  expect((await run(["result", "--session", runId])).output.summary).toBe("implemented");
   expect(st.phase).toBe("exhausted");
   expect(st.lgtm).toBe(false);
   expect(st.pendingGate).toBeNull();
