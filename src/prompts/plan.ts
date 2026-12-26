@@ -3,6 +3,6 @@ export function planPrompt(task: string): string {
     "Create an implementation plan for this task.",
     `Task: ${task}`,
     "",
-    "Return JSON with fields steps, risks, and files.",
+    "Identify the steps, risks, and files involved.",
   ].join("\n");
 }

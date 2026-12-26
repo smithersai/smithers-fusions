@@ -14,6 +14,6 @@ export function fixPrompt(task: string, plan: Plan, context: string, issues: Rev
     "Issues to fix:",
     JSON.stringify(issues, null, 2),
     "",
-    "Return JSON with fields summary and changes.",
+    "Include a summary and the corrective changes for each file.",
   ].join("\n");
 }

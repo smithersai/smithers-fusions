@@ -119,7 +119,7 @@ export function buildPipeline(dbPath: string, deps: PipelineDeps) {
       ctx.outputMaybe(key, { nodeId: `${prefix}-synth` }) as T | undefined;
 
     // A fusion sub-tree for one phase: N panelists in parallel → judge → synthesize.
-    const fusion = (prefix: string, prompt: string, synthKey: unknown): unknown[] => {
+    const fusion = (prefix: string, prompt: string, synthKey: "plan" | "implementation" | "reviewVerdict" | "fix"): unknown[] => {
       const panelEls = panel.map((modelId, i) => {
         const id = `${prefix}-p-${i}`;
         return h(
@@ -138,7 +138,7 @@ export function buildPipeline(dbPath: string, deps: PipelineDeps) {
       return [
         h(Parallel, { maxConcurrency: panel.length, children: panelEls }, `${prefix}-panel`),
         h(Task, { id: `${prefix}-judge`, output: outputs.judgment, agent: schemaFailFastAgent(deps.agentFor(judge, "judge")), retries, timeoutMs, continueOnFail: true, children: judgePrompt(prompt, responses) }, `${prefix}-judge`),
-        h(Task, { id: `${prefix}-synth`, output: synthKey, agent: schemaFailFastAgent(deps.agentFor(synthSpec, "synthesizer")), retries, timeoutMs, continueOnFail: true, children: synthesizePrompt(prompt, judgeRow, responses) }, `${prefix}-synth`),
+        h(Task, { id: `${prefix}-synth`, output: outputs[synthKey], agent: schemaFailFastAgent(deps.agentFor(synthSpec, "synthesizer")), retries, timeoutMs, continueOnFail: true, children: synthesizePrompt(prompt, judgeRow, responses, Object.keys(pipelineSchemas[synthKey].shape)) }, `${prefix}-synth`),
       ];
     };
     const gate = (nodeId: string, title: string, summary?: string): unknown =>
@@ -147,13 +147,13 @@ export function buildPipeline(dbPath: string, deps: PipelineDeps) {
     const children: unknown[] = [];
 
     // 1. PLAN
-    children.push(...fusion("plan", planPrompt(task), outputs.plan));
+    children.push(...fusion("plan", planPrompt(task), "plan"));
     const planOut = synthRow<Plan>(outputs.plan, "plan");
     if (planOut) children.push(gate("plan-gate", "Approve the plan?", planOut.steps?.[0]?.title));
 
     // 2. IMPLEMENT
     if (gateApproved("plan-gate") && planOut) {
-      children.push(...fusion("impl", implementPrompt(task, planOut), outputs.implementation));
+      children.push(...fusion("impl", implementPrompt(task, planOut), "implementation"));
       const implOut = synthRow<Implementation>(outputs.implementation, "impl");
       if (implOut) children.push(gate("impl-gate", "Approve the implementation?", implOut.summary));
 
@@ -164,7 +164,7 @@ export function buildPipeline(dbPath: string, deps: PipelineDeps) {
         const fixes: Fix[] = [];
         for (let k = 0; k < MAX_REVIEW_ITERATIONS; k++) {
           const context = composeReviewContext(implOut, fixes);
-          children.push(...fusion(`review-${k}`, reviewPrompt(task, planOut, context), outputs.reviewVerdict));
+          children.push(...fusion(`review-${k}`, reviewPrompt(task, planOut, context), "reviewVerdict"));
           const rOut = synthRow<ReviewVerdict>(outputs.reviewVerdict, `review-${k}`);
           if (rOut) {
             children.push(gate(`review-${k}-gate`, rOut.lgtm ? "Review: LGTM — acknowledge?" : "Review found issues — acknowledge?", rOut.summary));
@@ -172,7 +172,7 @@ export function buildPipeline(dbPath: string, deps: PipelineDeps) {
           if (!rOut || !gateApproved(`review-${k}-gate`)) break;
           if (rOut.lgtm) break; // done
 
-          children.push(...fusion(`fix-${k}`, fixPrompt(task, planOut, context, rOut.issues), outputs.fix));
+          children.push(...fusion(`fix-${k}`, fixPrompt(task, planOut, context, rOut.issues), "fix"));
           const fOut = synthRow<Fix>(outputs.fix, `fix-${k}`);
           if (fOut) children.push(gate(`fix-${k}-gate`, "Approve the fix?", fOut.summary));
           if (!fOut || !gateApproved(`fix-${k}-gate`)) break;

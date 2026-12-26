@@ -112,3 +112,29 @@ describe("prompts", () => {
     expect(prompt).toContain("changes");
   });
 });
+
+describe("role-specific output instructions", () => {
+  const phases = [
+    ["plan", planPrompt("task"), ["steps", "risks", "files"]],
+    ["implement", implementPrompt("task", plan), ["summary", "changes"]],
+    ["review", reviewPrompt("task", plan, "diff"), ["lgtm", "summary", "issues"]],
+    ["fix", fixPrompt("task", plan, "diff", []), ["summary", "changes"]],
+  ] as const;
+
+  for (const [phase, question, fields] of phases) {
+    test(`${phase} panelists and judges are given only their own output instructions`, () => {
+      const panel = panelistPrompt(question, "member-1");
+      const judge = judgePrompt(question, responses);
+      for (const prompt of [panel, judge]) expect(prompt).not.toContain("Return JSON with fields");
+      expect(panel).toContain('"model"');
+      expect(panel).toContain('"answer"');
+      expect(judge).toContain('"recommendation"');
+    });
+
+    test(`${phase} synthesis names the actual output fields`, () => {
+      const prompt = synthesizePrompt(question, judgment, responses, [...fields]);
+      expect(prompt).not.toContain("caveats");
+      for (const field of fields) expect(prompt).toContain(JSON.stringify(field));
+    });
+  }
+});

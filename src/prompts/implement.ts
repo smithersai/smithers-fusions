@@ -8,6 +8,6 @@ export function implementPrompt(task: string, plan: Plan): string {
     "Plan:",
     JSON.stringify(plan, null, 2),
     "",
-    "Return JSON with fields summary and changes.",
+    "Include a summary and the changes for each file.",
   ].join("\n");
 }

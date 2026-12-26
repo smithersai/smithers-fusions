@@ -1,6 +1,11 @@
 import type { Judgment, PanelResponse } from "../schemas";
 
-export function synthesizePrompt(question: string, judgment: Judgment, responses: PanelResponse[]): string {
+export function synthesizePrompt(
+  question: string,
+  judgment: Judgment,
+  responses: PanelResponse[],
+  fields?: string[],
+): string {
   return [
     "Synthesize the judged panel into one final answer.",
     `Question: ${question}`,
@@ -13,9 +18,13 @@ export function synthesizePrompt(question: string, judgment: Judgment, responses
       [`${index + 1}. Model: ${response.model}`, `Answer: ${response.answer}`].join("\n"),
     ),
     "",
-    "Return ONLY a single JSON object with exactly two top-level fields:",
-    '- "answer": a plain prose string (the final answer itself, NOT JSON).',
-    '- "caveats": an array of plain strings.',
-    "Do not nest, escape, or stringify the JSON, and do not wrap it inside another field.",
+    ...(fields
+      ? [`Return one JSON object matching the supplied output schema. Top-level fields: ${JSON.stringify(fields)}.`]
+      : [
+          "Return ONLY a single JSON object with exactly two top-level fields:",
+          '- "answer": a plain prose string (the final answer itself, NOT JSON).',
+          '- "caveats": an array of plain strings.',
+        ]),
+    "Do not wrap the object or encode it as a JSON string.",
   ].join("\n");
 }

@@ -227,3 +227,164 @@ describe("durable pipeline dataflow", () => {
     60_000,
   );
 });
+
+type Reply = (call: Call) => unknown;
+
+/** Well-formed output for every role, regardless of what the prompt asks for. */
+const scripted = (step: string, synth: Synth): Reply => ({ model, role }) => {
+  if (role === "panelist") return { model, answer: answerOf(step, model) };
+  if (role === "judge") return judgedOf(step);
+  return synth;
+};
+
+/** Returns the shape named by the prompt's last "Return ..." instruction. */
+function literalReply(step: string, { model, prompt }: Call): unknown {
+  const directive = prompt.slice(prompt.lastIndexOf("Return "));
+  const names = (...fields: string[]) =>
+    fields.every((field) => new RegExp(`\\b${field}\\b`).test(directive));
+
+  if (names("consensus", "blindSpots")) return judgedOf(step);
+  if (names("lgtm", "issues")) return verdictOf(step, true);
+  if (names("steps", "risks", "files")) return planOf(step);
+  if (names("summary", "changes")) return changeOf(step);
+  if (names("answer", "caveats")) return { answer: "plain prose", caveats: [] };
+  if (names("model", "answer")) return { model, answer: answerOf(step, model) };
+  throw new Error(`prompt names no known output shape: ${directive}`);
+}
+
+/** Runs one engine step with fresh agents and a caller-supplied reply. */
+async function runStep(
+  dir: string,
+  reply: Reply,
+  act: (engine: SmithersFusionsEngine) => Promise<EngineState>,
+): Promise<{ state: EngineState; calls: Call[] }> {
+  const calls: Call[] = [];
+  const agentFor = (model: string, role: PhaseRole) =>
+    ({
+      supportsNativeStructuredOutput: true,
+      async generate(args?: unknown) {
+        const call = { model, role, prompt: promptText(args) };
+        calls.push(call);
+        return { output: reply(call) };
+      },
+    });
+  const state = await act(new SmithersFusionsEngine({ dir, agentFor }));
+  return { state, calls };
+}
+
+describe("durable pipeline prompt contracts", () => {
+  test("each phase synthesizer is asked for its own schema, not a final answer", async () => {
+    const run = driver("synth-contracts");
+    const phases = [
+      { fields: ["steps", "risks", "files"], result: await run.start(planOf("plan")) },
+      { fields: ["summary", "changes"], result: await run.advance("impl", changeOf("impl")) },
+      {
+        fields: ["lgtm", "summary", "issues"],
+        result: await run.advance("review0", verdictOf("review0", false)),
+      },
+      { fields: ["summary", "changes"], result: await run.advance("fix0", changeOf("fix0")) },
+    ];
+
+    for (const { fields, result } of phases) {
+      const prompt = promptOf(result.calls, "synthesizer");
+      for (const field of fields) expect(prompt).toContain(field);
+      expect(prompt).not.toMatch(/\bcaveats\b/);
+    }
+  }, 60_000);
+
+  test("a synthesizer that follows its prompt literally completes every phase", async () => {
+    const id = "literal-synth";
+    const dir = join(root, id);
+    const reply = (step: string): Reply => (call) =>
+      call.role === "synthesizer" ? literalReply(step, call) : scripted(step, {})(call);
+
+    const plan = await runStep(dir, reply("plan"), (e) => e.start(TASK, CONFIG, id));
+    expect(plan.state).toMatchObject({ pendingGate: "plan-gate", output: planOf("plan") });
+
+    const impl = await runStep(dir, reply("impl"), (e) => e.advance(id));
+    expect(impl.state).toMatchObject({ pendingGate: "impl-gate", output: changeOf("impl") });
+
+    const review = await runStep(dir, reply("review0"), (e) => e.advance(id));
+    expect(review.state).toMatchObject({ pendingGate: "review-0-gate", lgtm: true });
+  }, 60_000);
+
+  test("panelists that follow their prompt literally still reach the judge", async () => {
+    const id = "literal-panel";
+    const reply: Reply = (call) =>
+      call.role === "panelist"
+        ? literalReply("plan", call)
+        : scripted("plan", planOf("plan"))(call);
+
+    const plan = await runStep(join(root, id), reply, (e) => e.start(TASK, CONFIG, id));
+
+    expect(markers(promptOf(plan.calls, "judge"))).toEqual(
+      CONFIG.panel.map((model) => answerOf("plan", model)),
+    );
+  }, 60_000);
+
+  test("a transient synthesizer failure retries only the synthesizer", async () => {
+    const id = "transient-synth";
+    const dir = join(root, id);
+    let failed = false;
+    const flaky: Reply = (call) => {
+      if (call.role === "synthesizer" && !failed) {
+        failed = true;
+        throw new Error("transient failure");
+      }
+      return scripted("plan", planOf("plan"))(call);
+    };
+
+    const plan = await runStep(dir, flaky, (e) => e.start(TASK, CONFIG, id));
+    expect(plan.state).toMatchObject({ pendingGate: "plan-gate", output: planOf("plan") });
+    expect(roster(plan.calls)).toEqual([...FULL_ROSTER, "synthesizer=synth/s"]);
+
+    const attempts = plan.calls.filter((call) => call.role === "synthesizer");
+    expect(markers(attempts[1]!.prompt)).toEqual(markers(attempts[0]!.prompt));
+
+    // The next process runs only the implementation fusion.
+    const impl = await runStep(dir, scripted("impl", changeOf("impl")), (e) => e.advance(id));
+    expectFusion("impl", impl.calls, PLAN);
+  }, 60_000);
+
+  test("interleaved runs in one directory never exchange phase material", async () => {
+    const dir = join(root, "shared-dir");
+    const names = ["alpha", "beta"];
+
+    for (const name of names) {
+      const step = `${name}plan`;
+      const plan = await runStep(dir, scripted(step, planOf(step)), (e) =>
+        e.start(TASK, CONFIG, `shared-${name}`),
+      );
+      expect(plan.state).toMatchObject({ pendingGate: "plan-gate", output: planOf(step) });
+    }
+
+    for (const name of names) {
+      const other = name === "alpha" ? "beta" : "alpha";
+      const step = `${name}impl`;
+      const impl = await runStep(dir, scripted(step, changeOf(step)), (e) =>
+        e.advance(`shared-${name}`),
+      );
+      expect(impl.state).toMatchObject({ pendingGate: "impl-gate", output: changeOf(step) });
+      expectFusion(step, impl.calls, [`${name}plan-title`], [`${other}plan`, `${other}impl`]);
+    }
+  }, 60_000);
+
+  test("quotes, newlines, Unicode, and JSON-looking text survive persistence", async () => {
+    const run = driver("awkward-text");
+    const detail = 'first line\n"quoted" \\ path 日本語';
+    const summary = '{ "a": 1 }';
+    const description = 'keep "both"\nlines';
+
+    await run.start({ ...planOf("plan"), steps: [{ title: "[1, 2]", detail }] });
+
+    const output = { summary, changes: [{ file: "src/ü.ts", description }] };
+    const impl = await run.advance("impl", output);
+    expect(promptOf(impl.calls, "panelist")).toContain(JSON.stringify(detail));
+    expect(impl.state.output).toMatchObject(output);
+
+    const review = await run.advance("review0", verdictOf("review0", true));
+    for (const call of review.calls) {
+      expect(call.prompt).toContain(`${summary}\n- src/ü.ts: ${description}`);
+    }
+  }, 60_000);
+});

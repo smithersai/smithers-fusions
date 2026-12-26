@@ -11,6 +11,6 @@ export function reviewPrompt(task: string, plan: Plan, context: string): string 
     "Changes under review (implementation summary + any prior fixes):",
     context,
     "",
-    "Return JSON with fields lgtm, summary, and issues.",
+    "Decide whether the changes are ready (lgtm). Give a summary and list any issues.",
   ].join("\n");
 }

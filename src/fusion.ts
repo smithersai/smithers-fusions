@@ -200,6 +200,7 @@ export async function fuseWith<TSchema extends z.ZodObject<any>>(
   const runPromiseLite = Effect.runPromise as unknown as (effect: unknown) => Promise<{ status: RunStatus }>;
   const kit = createSmithersLite({ panelResponse, judgment, synthesis: input.schema }, { dbPath });
   const { Workflow, Sequence, Parallel, Task, smithers, outputs } = kit;
+  const fields = input.schema === finalAnswer ? undefined : Object.keys(input.schema.shape);
   const wf = smithers((ctx) => {
     const responses = ctx.outputs.panelResponse ?? [];
     const latestJudgment = ctx.outputs.judgment?.at(-1) ?? emptyJudgment;
@@ -256,7 +257,7 @@ export async function fuseWith<TSchema extends z.ZodObject<any>>(
               retries,
               timeoutMs,
               continueOnFail: true,
-              children: synthesizePrompt(input.prompt, latestJudgment, responses),
+              children: synthesizePrompt(input.prompt, latestJudgment, responses, fields),
             },
             "synthesize",
           ),

@@ -14,7 +14,7 @@ fails CI when this file and the code disagree, so the audit cannot drift.
 | Production TypeScript files scanned | **19** |
 | Files with safety operations | **14** |
 | Audited (file, scope) entries | **40** |
-| Tracked safety operations | **95** |
+| Tracked safety operations | **96** |
 | Entries with [FV] | **10** |
 | Entries with [FUZZ] | **23** |
 | Entries with [TEST] | **40** |
@@ -148,7 +148,7 @@ it and fails CI until the row is re-audited.
 | `src/prompts/implement.ts` | `implementPrompt` | `json:1` | [TEST] [ARG] | `test/unit/prompts.test.ts::implementPrompt embeds task and plan details` | Serializes the approved, schema-validated plan into prompt text for the implementers. The plan passed a gate before this prompt is built. |
 | `src/prompts/judge.ts` | `judgePrompt` | `json:1` | [TEST] [ARG] | `test/unit/prompts.test.ts::judgePrompt embeds responses and judgment field names` | Serializes panel responses that already passed `safeCoerce`. One model's text reaching another model is the purpose of a fusion; the limit is recorded in section 4. |
 | `src/prompts/review.ts` | `reviewPrompt` | `json:1` | [TEST] [ARG] | `test/unit/prompts.test.ts::reviewPrompt embeds task, plan, the change context, and verdict field names` | Serializes the validated plan next to the accumulated change context. The context is rebuilt deterministically from persisted rows, so every resume sends the same prompt. |
-| `src/prompts/synthesize.ts` | `synthesizePrompt` | `json:1` | [TEST] [ARG] | `test/unit/prompts.test.ts::synthesizePrompt embeds question, judgment, responses, and final answer fields` | Serializes the validated judgment (or the empty fallback) and panel responses. The synthesizer's own output is validated again before anything is returned. |
+| `src/prompts/synthesize.ts` | `synthesizePrompt` | `json:2` | [TEST] [ARG] | `test/unit/prompts.test.ts::synthesizePrompt embeds question, judgment, responses, and final answer fields` | Serializes the validated judgment (or empty fallback) and, for phase or custom outputs, the string keys from the active schema. Field names are JSON-escaped and the panel responses are included as text. The synthesizer's own output is validated again before anything is returned. |
 | `src/types.ts` | `ModelSpecObject` | `secret:1` | [TEST] [ARG] | `test/unit/agents.test.ts::an explicit object spec with provider + baseURL resolves` | A type declaration: the optional `apiKey` field of a programmatic spec. No runtime code; the field's handling is audited at `agentFromNormalized`. |
 | `src/types.ts` | `NormalizedModelSpec` | `secret:1` | [TEST] [ARG] | `test/unit/agents.test.ts::preserves explicit object specs` | A type declaration for the in-memory normalized spec. It is never serialized: the durable run persists the original model id strings instead. |
 <!-- SAFETY_AUDIT_REGISTRY_END -->
