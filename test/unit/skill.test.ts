@@ -39,6 +39,11 @@ describe("agent skill packaging", () => {
     expect(fm.description!.length).toBeGreaterThan(40);
   });
 
+  test("result describes the current phase output, not a full history", () => {
+    const example = read("SKILL.md").split("\n").find((line) => line.startsWith("smithers-fusions result "));
+    expect(example).toContain("current phase output");
+  });
+
   test("npm publishes both skill locations", () => {
     const pkg = JSON.parse(read("package.json")) as { files: string[] };
     expect(pkg.files).toContain("SKILL.md");

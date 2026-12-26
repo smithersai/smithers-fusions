@@ -60,7 +60,7 @@ Check state any time:
 
 ```sh
 smithers-fusions status --session <id>    # phase, iteration, lgtm
-smithers-fusions result --session <id>    # full plan + implementation + last review
+smithers-fusions result --session <id>    # current phase output
 smithers-fusions resume --session <id>    # recover a run interrupted mid-step (crash)
 ```
 

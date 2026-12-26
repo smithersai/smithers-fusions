@@ -69,6 +69,24 @@ const fuseRaw = async (): Promise<FuseResult> => ({
 const dir = `/tmp/of-cli-${process.pid}-${Math.floor(Math.random() * 1e6)}`;
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+test("suggested commands keep the original session through the full review loop", async () => {
+  const engine = new SmithersFusionsEngine({ dir, agentFor: makeStubAgentFor() });
+  const run = runner(createCli({ engine, fuseRaw }));
+  const session = "Rae's weekend release";
+  let step = await run(["plan", "task", "--session", session, "--panel", "stub", "--judge", "stub"]);
+  for (const action of ["implement", "review", "fix", "review", "result"]) {
+    // Parse only the fixed fixture command as a POSIX shell would, without starting a model.
+    const command = step.cta.commands[0].command;
+    const parsed = Bun.spawnSync(["sh", "-c", `printf '%s\\0' ${command}`]);
+    expect(parsed.exitCode).toBe(0);
+    const words = parsed.stdout.toString().split("\0").slice(0, -1);
+    expect(words).toEqual(["smithers-fusions", action, "--session", session]);
+    step = await run(words.slice(1));
+    expect(step.session).toBe(session);
+  }
+  expect(step.lgtm).toBe(true);
+}, 30_000);
+
 test("invalid synthesis fails the plan command and leaves an inspectable run", async () => {
   const engine = new SmithersFusionsEngine({ dir, agentFor: makeStubAgentFor({ invalidPlan: true }) });
   const run = runner(createCli({ engine, fuseRaw }));

@@ -76,7 +76,7 @@ export function createCli(deps?: Partial<CliDeps>) {
             code: "RUN_EXISTS",
             message: e.message,
             retryable: false,
-            cta: nextCta("Inspect it:", `status --session ${c.options.session}`, "Show the existing run's status"),
+            cta: nextCta("Inspect it:", `status --session ${sessionWord(c.options.session)}`, "Show the existing run's status"),
           });
         }
         throw e;
@@ -85,7 +85,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       if (st.needsResume) return needsResumeError(c, st.runId);
       return c.ok(
         { session: st.runId, phase: st.phase, plan: st.output },
-        { cta: nextCta("Next:", `implement --session ${st.runId}`, "Run the implementation fusion") },
+        { cta: nextCta("Next:", `implement --session ${sessionWord(st.runId)}`, "Run the implementation fusion") },
       );
     },
   });
@@ -111,7 +111,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       if (st.needsResume) return needsResumeError(c, c.options.session);
       return c.ok(
         { session: c.options.session, phase: st.phase, implementation: st.output },
-        { cta: nextCta("Next:", `review --session ${c.options.session}`, "Run the review fusion") },
+        { cta: nextCta("Next:", `review --session ${sessionWord(c.options.session)}`, "Run the review fusion") },
       );
     },
   });
@@ -148,7 +148,7 @@ export function createCli(deps?: Partial<CliDeps>) {
         // verdict; st.output is the last fix, which `result` shows.
         return c.ok(
           { session: c.options.session, phase: st.phase, verdict: null, lgtm: false },
-          { cta: nextCta("Review budget exhausted:", `result --session ${c.options.session}`, "Show the last fix") },
+          { cta: nextCta("Review budget exhausted:", `result --session ${sessionWord(c.options.session)}`, "Show the last fix") },
         );
       }
       if (st.lgtm === true) {
@@ -157,13 +157,13 @@ export function createCli(deps?: Partial<CliDeps>) {
         if (done.needsResume) return needsResumeError(c, c.options.session);
         return c.ok(
           { session: c.options.session, phase: done.phase, verdict: st.output, lgtm: true },
-          { cta: nextCta("Done - LGTM", `result --session ${c.options.session}`, "Show the final result") },
+          { cta: nextCta("Done - LGTM", `result --session ${sessionWord(c.options.session)}`, "Show the final result") },
         );
       }
 
       return c.ok(
         { session: c.options.session, phase: "review", verdict: st.output, lgtm: false },
-        { cta: nextCta("Next:", `fix --session ${c.options.session}`, "Run the fix fusion") },
+        { cta: nextCta("Next:", `fix --session ${sessionWord(c.options.session)}`, "Run the fix fusion") },
       );
     },
   });
@@ -189,7 +189,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       if (st.needsResume) return needsResumeError(c, c.options.session);
       return c.ok(
         { session: c.options.session, phase: st.phase, fix: st.output },
-        { cta: nextCta("Next:", `review --session ${c.options.session}`, "Review the fixed changes") },
+        { cta: nextCta("Next:", `review --session ${sessionWord(c.options.session)}`, "Review the fixed changes") },
       );
     },
   });
@@ -347,6 +347,12 @@ function splitList(value: string | undefined): string[] | undefined {
   return models.length > 0 ? models : undefined;
 }
 
+/** Keep the session a single POSIX shell word in both suggested commands and messages. */
+function sessionWord(id: string): string {
+  if (/^[a-zA-Z0-9_@%+=:,.-]+$/.test(id)) return id;
+  return "'" + id.replaceAll("'", "'\\''") + "'";
+}
+
 function commandFor({ phase, lgtm }: EngineState): string {
   if (phase === "plan") return "implement";
   if (phase === "implement" || phase === "fix") return "review";
@@ -361,22 +367,22 @@ function nextCommandFor(
   st: EngineState,
 ): { label: string; command: string; description: string } | null {
   if (isTerminalPhase(st.phase)) {
-    return { label: "Done:", command: `result --session ${id}`, description: "Show the final result" };
+    return { label: "Done:", command: `result --session ${sessionWord(id)}`, description: "Show the final result" };
   }
   if (st.needsResume) {
-    return { label: "Recover:", command: `resume --session ${id}`, description: "Resume the interrupted run" };
+    return { label: "Recover:", command: `resume --session ${sessionWord(id)}`, description: "Resume the interrupted run" };
   }
   switch (st.phase) {
     case "plan":
-      return { label: "Next:", command: `implement --session ${id}`, description: "Run the implementation fusion" };
+      return { label: "Next:", command: `implement --session ${sessionWord(id)}`, description: "Run the implementation fusion" };
     case "implement":
-      return { label: "Next:", command: `review --session ${id}`, description: "Run the review fusion" };
+      return { label: "Next:", command: `review --session ${sessionWord(id)}`, description: "Run the review fusion" };
     case "review":
       return st.lgtm === false
-        ? { label: "Next:", command: `fix --session ${id}`, description: "Run the fix fusion" }
-        : { label: "Next:", command: `review --session ${id}`, description: "Acknowledge the review" };
+        ? { label: "Next:", command: `fix --session ${sessionWord(id)}`, description: "Run the fix fusion" }
+        : { label: "Next:", command: `review --session ${sessionWord(id)}`, description: "Acknowledge the review" };
     case "fix":
-      return { label: "Next:", command: `review --session ${id}`, description: "Review the fixed changes" };
+      return { label: "Next:", command: `review --session ${sessionWord(id)}`, description: "Review the fixed changes" };
     default:
       return null;
   }
@@ -395,9 +401,9 @@ type ErrorWithCta = {
 function needsResumeError(c: ErrorWithCta, id: string): never {
   return c.error({
     code: "NEEDS_RESUME",
-    message: `Run was interrupted mid-step. Run resume --session ${id} to drive it to the next gate.`,
+    message: `Run was interrupted mid-step. Run resume --session ${sessionWord(id)} to drive it to the next gate.`,
     retryable: true,
-    cta: nextCta("Recover:", `resume --session ${id}`, "Resume the interrupted run"),
+    cta: nextCta("Recover:", `resume --session ${sessionWord(id)}`, "Resume the interrupted run"),
   });
 }
 
@@ -406,9 +412,9 @@ function fusionFailedError(c: ErrorWithCta, id: string, phase: string): never {
     code: "FUSION_FAILED",
     message:
       `The ${phase} fusion failed to produce valid output; this run cannot be resumed. ` +
-      `Run result --session ${id} to inspect it, or start a new run.`,
+      `Run result --session ${sessionWord(id)} to inspect it, or start a new run.`,
     retryable: false,
-    cta: nextCta("Inspect it:", `result --session ${id}`, "Show the current run output"),
+    cta: nextCta("Inspect it:", `result --session ${sessionWord(id)}`, "Show the current run output"),
   });
 }
 
@@ -422,9 +428,9 @@ function terminalError(c: ErrorWithCta, id: string, phase: string): never {
         : "Run is already complete.";
   return c.error({
     code: "RUN_TERMINAL",
-    message: `${reason} Run result --session ${id} to view it, or start a new run.`,
+    message: `${reason} Run result --session ${sessionWord(id)} to view it, or start a new run.`,
     retryable: false,
-    cta: nextCta("View it:", `result --session ${id}`, "Show the final result"),
+    cta: nextCta("View it:", `result --session ${sessionWord(id)}`, "Show the final result"),
   });
 }
 
@@ -454,9 +460,9 @@ function wrongPhase(
 ): never {
   return c.error({
     code: "WRONG_PHASE",
-    message: `Wrong phase for this command. Run ${command} --session ${id}.`,
+    message: `Wrong phase for this command. Run ${command} --session ${sessionWord(id)}.`,
     retryable: false,
-    cta: nextCta("Next:", `${command} --session ${id}`, description),
+    cta: nextCta("Next:", `${command} --session ${sessionWord(id)}`, description),
   });
 }
 

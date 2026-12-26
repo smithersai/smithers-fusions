@@ -73,6 +73,32 @@ describe("cli", () => {
     expect(result.cta.commands[0].command).toBe("smithers-fusions result --session generated-id");
   });
 
+  test.each([
+    ["sf-123", "sf-123"],
+    ["weekend release", "'weekend release'"],
+    ["Rae's plan", "'Rae'\\''s plan'"],
+    ["phase 2 – 完了", "'phase 2 – 完了'"],
+  ])("formats the session %s consistently in recovery and error commands", async (session, word) => {
+    const dir = mkdtempSync(join(tmpdir(), "sf-cli-session-"));
+    try {
+      const engine = fakeEngine(dir);
+      writeFileSync(engine.dbPathFor(session), "");
+      const state = { ...(await engine.state(session)), runId: session };
+      engine.state = async () => state;
+      engine.resume = async () => state;
+      const run = runner(createCli({ engine, fuseRaw }));
+      const wrong = await run(["fix", "--session", session]);
+      const expected = "implement --session " + word;
+      expect(wrong.code).toBe("WRONG_PHASE");
+      expect(wrong.message).toContain(expected);
+      expect(wrong.cta.commands[0].command).toBe("smithers-fusions " + expected);
+      const resumed = await run(["resume", "--session", session]);
+      expect(resumed.cta.commands[0].command).toBe("smithers-fusions " + expected);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("reports missing sessions before advancing", async () => {
     const dir = join("/tmp", `smithers-fusions-cli-unit-${Date.now()}-${Math.random()}`);
     const cli = createCli({ engine: fakeEngine(dir), fuseRaw });

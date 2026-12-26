@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- Suggested commands keep session names with spaces and apostrophes together throughout the review loop.
+- Both copies of the agent skill explain that `result` shows the current phase output.
+
 ## 0.1.2 - 2026-12-26
 
 ### Fixed
