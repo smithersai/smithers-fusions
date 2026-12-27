@@ -269,6 +269,16 @@ if (process.env.SF_RECORDING_CHILD !== "1") {
     });
   });
 
+  test("a malformed panel response leaves the valid answer and a public warning", async () => {
+    rows.panelResponse = [{ ...east, confidence: "certain" }, west];
+    rows.judgment = [judgment];
+    expect(await fuse(input())).toEqual({
+      answer: "north", status: "finished", judgment,
+      panel: [{ model: "same", answer: "W" }],
+      warnings: [expect.stringMatching(/^Panel returned 1 valid responses? for 2 slots\. Missing or invalid responses were omitted\.$/)],
+    });
+  });
+
   test("every permutation of three completions returns the configured panel order", async () => {
     const entries = [east, west, { ...east, nodeId: "panelist-south", answer: "S" }];
     const panel = [...input().panel, member("south")];
