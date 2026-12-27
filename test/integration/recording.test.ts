@@ -254,7 +254,19 @@ if (process.env.SF_RECORDING_CHILD !== "1") {
 
   test("simple fuse projects the public result without internal caveats or row metadata", async () => {
     rows.judgment = [judgment];
-    expect(await fuse(input())).toEqual({ answer: "north", status: "finished", judgment, panel: [] });
+    rows.panelResponse = [west, east];
+    expect(await fuse(input())).toEqual({
+      answer: "north", status: "finished", judgment,
+      panel: [{ model: "same", answer: "E" }, { model: "same", answer: "W" }],
+    });
+  });
+
+  test("simple fuse reports a missing panel without exposing internal synthesis data", async () => {
+    rows.judgment = [judgment];
+    expect(await fuse(input())).toEqual({
+      answer: "north", status: "finished", judgment, panel: [],
+      warnings: ["Panel returned 0 valid responses for 2 slots. Missing or invalid responses were omitted."],
+    });
   });
 
   test("every permutation of three completions returns the configured panel order", async () => {
