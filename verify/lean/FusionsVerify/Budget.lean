@@ -64,6 +64,26 @@ theorem composed_fusion_calls (panels : List Nat) (retries : Nat) :
     congr 1
     omega
 
+/-- The default attempt bound adds across independently sized panels. -/
+theorem composed_fusion_calls_bounded (panels : List Nat)
+    (h : ∀ p ∈ panels, p ≤ maxDefaultPanel) :
+    (panels.map (fun p => fusionCalls p defaultRetries)).sum ≤ 21 * panels.length := by
+  induction panels with
+  | nil => simp
+  | cons p ps ih =>
+    have hc := default_fusion_calls p (h p (by simp))
+    have ht := ih (fun q hq => h q (List.mem_cons_of_mem p hq))
+    simp only [List.map_cons, List.sum_cons, List.length_cons]
+    omega
+
+/-- The same 714-call ceiling holds when the panel changes between phases
+    or the pipeline stops before the final review/fix pair. -/
+theorem varying_panel_pipeline_calls (panels : List Nat)
+    (hp : ∀ p ∈ panels, p ≤ maxDefaultPanel)
+    (hlen : panels.length ≤ pipelineFusions maxReviewIterations) :
+    (panels.map (fun p => fusionCalls p defaultRetries)).sum ≤ 714 := by
+  exact Nat.le_trans (composed_fusion_calls_bounded panels hp) (Nat.mul_le_mul_left 21 hlen)
+
 /-- A default durable run makes at most 34 fusions and 714 model calls. -/
 theorem default_pipeline_calls (panel : Nat) (h : panel ≤ maxDefaultPanel) :
     pipelineFusions maxReviewIterations = 34 ∧

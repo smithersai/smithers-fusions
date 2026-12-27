@@ -68,6 +68,8 @@ elab "#audit_proof " id:ident : command => do
 #audit_proof Fusions.default_fusion_calls
 #audit_proof Fusions.fusionCalls_mono
 #audit_proof Fusions.composed_fusion_calls
+#audit_proof Fusions.composed_fusion_calls_bounded
+#audit_proof Fusions.varying_panel_pipeline_calls
 #audit_proof Fusions.default_pipeline_calls
 #audit_proof Fusions.default_time_budget
 #audit_proof Fusions.iteration_within_budget
