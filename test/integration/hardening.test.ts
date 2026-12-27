@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { fuse } from "../../src/fusion";
 import { FusionError } from "../../src/errors";
 import type { AgentLike, PanelMember } from "../../src/types";
+import { useWorkflowTimeout } from "../setup";
+
+useWorkflowTimeout();
 
 const created: string[] = [];
 afterEach(() => {

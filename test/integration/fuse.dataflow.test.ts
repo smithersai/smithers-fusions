@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fuse } from "../../src/fusion";
 import type { PanelMember } from "../../src/types";
+import { useWorkflowTimeout } from "../setup";
+
+useWorkflowTimeout();
 
 // The other fuse() tests use stubs that ignore their prompt, so a judge that never
 // saw the panel, or a synthesizer that never saw the judgment, would pass them.

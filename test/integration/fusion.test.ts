@@ -5,6 +5,9 @@ import { fuse, runFusion } from "../../src/fusion";
 import { safeCoerce } from "../../src/coerce";
 import { finalAnswer } from "../../src/schemas";
 import type { AgentLike, PanelMember } from "../../src/types";
+import { useWorkflowTimeout } from "../setup";
+
+useWorkflowTimeout();
 
 const created: string[] = [];
 

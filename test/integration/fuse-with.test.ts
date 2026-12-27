@@ -3,6 +3,9 @@ import { z } from "zod";
 import { fuse, fuseWith } from "../../src/fusion";
 import { plan } from "../../src/schemas";
 import type { AgentLike, PanelMember } from "../../src/types";
+import { useWorkflowTimeout } from "../setup";
+
+useWorkflowTimeout();
 
 function stub(output: unknown): AgentLike & { supportsNativeStructuredOutput: true } {
   return {
