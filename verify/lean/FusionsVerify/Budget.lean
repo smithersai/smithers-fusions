@@ -50,6 +50,20 @@ theorem fusionCalls_mono (p p' r r' : Nat) (hp : p ≤ p') (hr : r ≤ r') :
   simp only [fusionCalls, fusionTasks, attempts]
   exact Nat.mul_le_mul (by omega) (by omega)
 
+/-- With one retry policy, even differently sized panels share a single attempt
+    factor. Each fusion adds its own judge and synthesizer. -/
+theorem composed_fusion_calls (panels : List Nat) (retries : Nat) :
+    (panels.map (fun p => fusionCalls p retries)).sum =
+      (panels.sum + 2 * panels.length) * attempts retries := by
+  induction panels with
+  | nil => simp
+  | cons p ps ih =>
+    rw [List.map_cons, List.sum_cons, ih, List.sum_cons, List.length_cons]
+    unfold fusionCalls fusionTasks
+    rw [← Nat.add_mul]
+    congr 1
+    omega
+
 /-- A default durable run makes at most 34 fusions and 714 model calls. -/
 theorem default_pipeline_calls (panel : Nat) (h : panel ≤ maxDefaultPanel) :
     pipelineFusions maxReviewIterations = 34 ∧

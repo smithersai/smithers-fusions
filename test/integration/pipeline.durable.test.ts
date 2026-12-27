@@ -121,17 +121,23 @@ test("denying a gate through the real engine stops the run (denyNode + onDeny:co
 test("exhausting the review→fix budget ends in 'exhausted', never a false 'done'", async () => {
   // A stub whose review NEVER reaches lgtm, so the loop runs the full budget.
   const neverLgtm = (): (() => AgentLike) => {
+    let changes = 0;
     const cannedFor = (schema: unknown): unknown => {
+      const change = { summary: `change ${changes}`, changes: [{ file: "a.ts", description: "x" }] };
       const candidates: unknown[] = [
         { steps: [{ title: "s", detail: "d" }], risks: [], files: ["a.ts"] },
-        { summary: "implemented", changes: [{ file: "a.ts", description: "x" }] },
+        change,
         { lgtm: false, summary: "still issues", issues: [{ severity: "high", description: "nope" }] },
         { model: "stub", answer: "a", confidence: "high" },
         { consensus: ["c"], contradictions: [], uniqueInsights: [], blindSpots: [], recommendation: "r", confidence: "high" },
         { answer: "final", caveats: [] },
       ];
       const parse = (schema as { safeParse?: (v: unknown) => { success: boolean } } | undefined)?.safeParse;
-      for (const c of candidates) if (parse?.(c)?.success) return c;
+      for (const c of candidates) {
+        if (!parse?.(c)?.success) continue;
+        if (c === change) changes += 1;
+        return c;
+      }
       return {};
     };
     const agent = {
@@ -147,19 +153,49 @@ test("exhausting the review→fix budget ends in 'exhausted', never a false 'don
   const runId = "run-exhaust";
   await engine.start("task", { panel: ["a"], judge: "j" }, runId);
   // Leave the final fix for the public review command to approve.
-  const lastGate = `fix-${MAX_REVIEW_ITERATIONS - 1}-gate`;
   let st = await engine.state(runId);
-  for (let i = 0; i < 2 * MAX_REVIEW_ITERATIONS + 2 && st.pendingGate !== lastGate; i++) {
-    st = await engine.advance(runId);
+  const advance = async (gate: string) => {
+    expect(st.pendingGate).toBe(gate);
+    // Bound each advance separately so a stalled gate is identified promptly.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Timed out advancing ${gate}`)), 30_000);
+    });
+    try {
+      st = await Promise.race([engine.advance(runId), deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  await advance("plan-gate");
+  await advance("impl-gate");
+  for (let i = 0; i < MAX_REVIEW_ITERATIONS; i++) {
+    await advance(`review-${i}-gate`);
+    expect(st.pendingGate).toBe(`fix-${i}-gate`);
+    if (i + 1 < MAX_REVIEW_ITERATIONS) await advance(`fix-${i}-gate`);
   }
-  expect(st.pendingGate).toBe(lastGate);
   const run = runner(createCli({ engine }));
   const response = await run(["review", "--session", runId]);
   st = await engine.state(runId);
   expect(response).toMatchObject({ phase: "exhausted", lgtm: false, verdict: null });
   expect(response.cta.commands[0].command).toBe(`smithers-fusions result --session ${runId}`);
-  expect((await run(["result", "--session", runId])).output.summary).toBe("implemented");
+  // Change zero is the implementation. Reopen the database to check that the
+  // durable result names the last fix, even when the earlier fixes differ.
+  const reopened = runner(createCli({ engine: new SmithersFusionsEngine({ dir, agentFor }) }));
+  expect(await reopened(["status", "--session", runId])).toMatchObject({
+    phase: "exhausted",
+    status: "finished",
+    iteration: MAX_REVIEW_ITERATIONS,
+    lgtm: false,
+    pendingGate: null,
+    needsResume: false,
+  });
+  expect(await reopened(["result", "--session", runId])).toMatchObject({
+    phase: "exhausted",
+    lgtm: false,
+    output: { summary: `change ${MAX_REVIEW_ITERATIONS}` },
+  });
   expect(st.phase).toBe("exhausted");
   expect(st.lgtm).toBe(false);
   expect(st.pendingGate).toBeNull();
-}, 120_000);
+}, 300_000); // All 34 durable fusions must finish, including on a busy runner.
