@@ -48,17 +48,25 @@ export const target: FuzzTarget = {
       db.exec("CREATE TABLE fuzz_rows (run_id TEXT, node_id TEXT, iteration INTEGER, payload TEXT)");
       const insert = db.prepare("INSERT INTO fuzz_rows (run_id, node_id, iteration, payload) VALUES (?, ?, ?, ?)");
       const expected = new Map<string, { iteration: number; payload: unknown }[]>();
-      for (let i = 0; i < 400; i++) {
-        const runId = r.pick(RUN_IDS);
-        const iteration = r.int(50);
-        const value: unknown = r.pick<unknown>([{ a: i }, [i, "x"], "plain text", `note ${i}; DROP`, 'say "hi"', "{not json", ""]);
-        const stored = typeof value === "string" ? value : JSON.stringify(value);
-        insert.run(runId, `n${i}`, iteration, stored);
-        const rows = expected.get(runId) ?? [];
-        rows.push({ iteration, payload: value });
-        expected.set(runId, rows);
+      // Readers only open the completed fixture. Commit it once instead of
+      // waiting for a separate disk sync for each of the 400 rows.
+      const seedRows = db.transaction(() => {
+        for (let i = 0; i < 400; i++) {
+          const runId = r.pick(RUN_IDS);
+          const iteration = r.int(50);
+          const value: unknown = r.pick<unknown>([{ a: i }, [i, "x"], "plain text", `note ${i}; DROP`, 'say "hi"', "{not json", ""]);
+          const stored = typeof value === "string" ? value : JSON.stringify(value);
+          insert.run(runId, `n${i}`, iteration, stored);
+          const rows = expected.get(runId) ?? [];
+          rows.push({ iteration, payload: value });
+          expected.set(runId, rows);
+        }
+      });
+      try {
+        seedRows();
+      } finally {
+        db.close();
       }
-      db.close();
 
       for (const [key, table] of Object.keys(pipelineSchemas).map((k) => [k, tableNameFor(k)] as const)) {
         check(SAFE.test(table), `tableNameFor(${key}) is not a safe table name`, table);
