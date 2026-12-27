@@ -73,3 +73,8 @@ elab "#audit_proof " id:ident : command => do
 #audit_proof Fusions.default_pipeline_calls
 #audit_proof Fusions.default_time_budget
 #audit_proof Fusions.iteration_within_budget
+#audit_proof Fusions.panel_increment
+#audit_proof Fusions.retry_increment
+#audit_proof Fusions.split_overhead
+#audit_proof Fusions.budget_perm
+#audit_proof Fusions.review_increment

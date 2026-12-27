@@ -107,4 +107,43 @@ theorem iteration_within_budget (real : Option Status) (o : Outs) :
     (derive maxReviewIterations real o).iteration ≤ maxReviewIterations :=
   derive_iteration_le maxReviewIterations real o
 
+/-- One more panelist adds one retry budget, independent of panel width. -/
+theorem panel_increment (p r : Nat) :
+    fusionCalls (p+1) r = fusionCalls p r + attempts r := by
+  unfold fusionCalls fusionTasks
+  rw [show p + 1 + 2 = p + 2 + 1 by omega, Nat.succ_mul]
+
+/-- Increasing retries also affects the judge and synthesizer. -/
+theorem retry_increment (p r : Nat) :
+    fusionCalls p (r+1) = fusionCalls p r + p + 2 := by
+  unfold fusionCalls attempts fusionTasks
+  rw [Nat.mul_succ, Nat.add_assoc _ p 2]
+
+/-- Splitting a panel into two independent runs pays for a second
+    judge and synthesizer, even with unequal subpanels. -/
+theorem split_overhead (a b r : Nat) :
+    fusionCalls a r + fusionCalls b r = fusionCalls (a+b) r + 2 * attempts r := by
+  unfold fusionCalls fusionTasks
+  rw [← Nat.add_mul, ← Nat.add_mul]
+  congr 1
+  omega
+
+/-- Swapping panel sizes between phases preserves the overall call bound. -/
+theorem budget_perm {xs ys : List Nat} (h : xs.Perm ys) (r : Nat) :
+    (xs.map (fun p => fusionCalls p r)).sum = (ys.map (fun p => fusionCalls p r)).sum := by
+  induction h with
+  | nil => rfl
+  | cons x h ih => simp only [List.map_cons, List.sum_cons, ih]
+  | swap x y xs =>
+    simp only [List.map_cons, List.sum_cons]
+    omega
+  | trans _ _ ih1 ih2 => exact ih1.trans ih2
+
+/-- Extending the review loop by one iteration adds a review and fix. -/
+theorem review_increment (m p r : Nat) :
+    pipelineFusions (m+1) * fusionCalls p r =
+      pipelineFusions m * fusionCalls p r + 2 * fusionCalls p r := by
+  rw [← Nat.add_mul]
+  congr 1
+
 end Fusions
