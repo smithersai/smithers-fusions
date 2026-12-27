@@ -179,9 +179,18 @@ export async function fuse(input: FuseInput): Promise<FuseResult> {
 }
 
 // Strict and open objects cannot share a flat row with workflow metadata.
-// The SDK receives the caller's original schema. Only the task's validated
-// output is packed, so the SQLite table can store arbitrary keys in one column.
+// The task validates its output repeatedly. Persist the input of direct field
+// transforms and let fuseWith apply the caller's full schema on the final read.
+// Object-level refinements can depend on transformed fields, so leave them intact.
 function synthesisStorage(schema: z.ZodObject, agent: AgentLike) {
+  if (!schema.def.checks?.length) {
+    const inputs = Object.entries(schema.shape).flatMap(([key, field]) =>
+      field instanceof z.ZodPipe && field.out instanceof z.ZodTransform
+        ? [[key, field.in] as const]
+        : [],
+    );
+    if (inputs.length) schema = schema.extend(Object.fromEntries(inputs));
+  }
   const guarded = schemaFailFastAgent(agent);
   if (!schema.def.catchall) return { table: schema, agent: guarded, packed: false };
 
