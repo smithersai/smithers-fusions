@@ -109,6 +109,7 @@ test("resume converges permanent synth failure to a non-resumable failed state",
   expect(failedAdvance.phase).toBe("review");
   expect(failedAdvance.pendingGate).toBeNull();
   expect(failedAdvance.status).toBe("failed");
+  expect(failedAdvance.output).toBeUndefined();
   expect(failedAdvance.needsResume).toBe(false);
 
   const firstResume = await newEngine().resume(runId);
@@ -119,10 +120,40 @@ test("resume converges permanent synth failure to a non-resumable failed state",
   const freshState = await newEngine().state(runId);
   expect(freshState.phase).toBe("review");
   expect(freshState.status).toBe("failed");
+  expect(freshState.output).toBeUndefined();
   expect(freshState.needsResume).toBe(false);
 
   const secondResume = await newEngine().resume(runId);
   expect(secondResume.phase).toBe("review");
   expect(secondResume.status).toBe("failed");
   expect(secondResume.needsResume).toBe(false);
+
+  const db = new Database(newEngine().dbPathFor(runId));
+  try {
+    db.query("UPDATE _smithers_runs SET status='cancelled' WHERE run_id=?").run(runId);
+    expect(await newEngine().state(runId)).toMatchObject({
+      status: "cancelled", phase: "review", output: undefined, pendingGate: null, needsResume: false,
+    });
+  } finally {
+    db.close();
+  }
 }, 60_000);
+
+test.each(["failed", "cancelled"])("%s at a gate prevents any further decision or resume", async (status) => {
+  const engine = new SmithersFusionsEngine({ dir, agentFor: makeStubAgentFor({ failReview: false }) });
+  const runId = "terminal-" + status;
+  await engine.start("task", { panel: ["a"], judge: "j" }, runId);
+  const db = new Database(engine.dbPathFor(runId));
+  try {
+    db.query("UPDATE _smithers_runs SET status=? WHERE run_id=?").run(status, runId);
+    const terminal = await engine.state(runId);
+    expect(terminal).toMatchObject({ status, phase: "plan", pendingGate: null, needsResume: false });
+    expect(terminal.output).toMatchObject({ files: ["a.ts"] });
+    expect(await engine.advance(runId)).toEqual(terminal);
+    expect(await engine.advance(runId, "deny")).toEqual(terminal);
+    expect(await engine.resume(runId)).toEqual(terminal);
+    expect(db.query("SELECT node_id FROM gate").all()).toEqual([]);
+  } finally {
+    db.close();
+  }
+});

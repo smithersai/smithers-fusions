@@ -88,4 +88,6 @@ export type FusionResult = {
   answer: string;
   judgment: Judgment;
   panel: PanelResponse[];
+  /** Missing or invalid panel and judge outputs, without model content. */
+  warnings?: string[];
 };

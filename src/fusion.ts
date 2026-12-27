@@ -74,6 +74,7 @@ export type FuseWithResult<TSchema extends z.ZodObject<any>> = {
   output: z.infer<TSchema>;
   judgment: Judgment;
   panel: PanelResponse[];
+  warnings?: string[];
   status: RunStatus;
 };
 
@@ -174,6 +175,7 @@ export async function fuse(input: FuseInput): Promise<FuseResult> {
     answer: result.output.answer,
     judgment: result.judgment,
     panel: result.panel,
+    ...(result.warnings && { warnings: result.warnings }),
     status: result.status,
   };
 }
@@ -339,10 +341,13 @@ export async function fuseWith<TSchema extends z.ZodObject<any>>(
     .filter((row): row is PanelResponse => row !== undefined);
   const judgmentResult = judgmentRow ? safeCoerce(judgment, judgmentRow) : undefined;
 
+  const recovery = input.cleanup === false
+    ? `Inspect the retained workflow logs in ${logDir}.`
+    : "Check the model configuration. To retain diagnostics, rerun fuse or fuseWith with cleanup: false and a private dbPath.";
   if (outputRow === undefined) {
     throw new FusionError(
       `Fusion produced no synthesized output (run ${runId}, status: ${res.status}). ` +
-        "All panelists or the synthesizer may have failed — check the model ids and logs.",
+        recovery,
     );
   }
   let output: z.infer<TSchema>;
@@ -351,13 +356,21 @@ export async function fuseWith<TSchema extends z.ZodObject<any>>(
     output = coerceToSchema(input.schema, data) as z.infer<TSchema>;
   } catch (cause) {
     throw new FusionError(
-      `Fusion synthesizer output did not match the expected schema (run ${runId}).`,
+      `Fusion synthesizer output did not match the expected schema (run ${runId}). ${recovery}`,
       { cause },
     );
   }
 
+  // Report only counts and roles. Model ids, payloads and validation issues
+  // can contain private data and do not belong in diagnostics.
+  const warnings: string[] = [];
+  if (panel.length < input.panel.length || panel.length < panelRows.length) {
+    warnings.push(`Panel returned ${panel.length} valid responses for ${input.panel.length} slots. Missing or invalid responses were omitted.`);
+  }
+  if (!judgmentResult) warnings.push("No valid judgment. Using an empty judgment.");
   return {
     output,
+    ...(warnings.length > 0 && { warnings }),
     judgment: judgmentResult ?? emptyJudgment,
     panel,
     status: res.status as RunStatus,

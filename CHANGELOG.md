@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Failed and cancelled sessions no longer offer gate decisions or acknowledge a stranded LGTM. `status` includes `terminal` and `hasOutput`. `result` includes the run status and shows null when the current phase has no output.
+- One-shot fusions report missing or invalid panel responses and fallback judgments through optional `warnings`. Synthesis errors explain how to retain diagnostics.
+
 - Suggested commands keep session names with spaces and apostrophes together throughout the review loop.
 - Both copies of the agent skill explain that `result` shows the current phase output.
 

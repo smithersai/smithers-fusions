@@ -10,7 +10,7 @@ export type EnginePhase = "plan" | "implement" | "review" | "fix" | "done" | "st
 export type EngineState = {
   runId: string;
   status: string;
-  /** The phase whose output is ready and whose gate (if any) is awaiting a decision. */
+  /** Current phase, including one interrupted before synthesis. */
   phase: EnginePhase;
   /** The approval node id awaiting a decision, or null when finished/stopped. */
   pendingGate: string | null;
@@ -25,7 +25,7 @@ export type EngineState = {
   iteration: number;
   /** Latest review verdict, when a review has run. */
   lgtm: boolean | null;
-  /** The synthesized output of the current phase (plan/implementation/verdict/fix). */
+  /** The current synthesis, or undefined if this phase has not produced one. */
   output: unknown;
 };
 
@@ -126,7 +126,7 @@ export class SmithersFusionsEngine {
     realStatus: string | undefined,
     pieces: { api: { db: unknown; tables: unknown }; adapter: RunReader },
   ): Promise<EngineState> {
-    const st = deriveStateFromOutputs(runId, realStatus, await readOutputs(pieces.api, runId));
+    const st = currentPhaseState(runId, realStatus, await readOutputs(pieces.api, runId));
     if (st.pendingGate === null) return st;
     return withCommittedDecision(st, await readDecisionStatus(pieces.adapter, runId, st.pendingGate));
   }
@@ -159,7 +159,7 @@ export class SmithersFusionsEngine {
       const res = (await Effect.runPromise(
         runWorkflow(workflow as never, { input, runId, logDir: join(this.dir, "logs") }) as never,
       )) as { status: string };
-      return deriveStateFromOutputs(runId, res.status, await readOutputs(api, runId));
+      return currentPhaseState(runId, res.status, await readOutputs(api, runId));
     } finally {
       this.closeApi(api);
     }
@@ -285,6 +285,24 @@ function lifecycleStatus(phase: EnginePhase, pendingGate: string | null, real?: 
 
 function isTerminalRunStatus(status: string | undefined): boolean {
   return status === "finished" || status === "failed" || status === "cancelled";
+}
+
+/**
+ * The row history retains the last synthesis for crash recovery. Before looking
+ * up any gate decision, expose only the current synthesis and actionable gates.
+ * An ended run can still have a synth row with no matching decision row.
+ */
+function currentPhaseState(runId: string, realStatus: string | undefined, outs: Outputs): EngineState {
+  const st = deriveStateFromOutputs(runId, realStatus, outs);
+  const terminalPhase = isTerminalPhase(st.phase);
+  if (!terminalPhase && st.pendingGate === null) st.output = undefined;
+  if (isTerminalRunStatus(realStatus)) {
+    if (realStatus === "cancelled") st.status = "cancelled";
+    else if (!terminalPhase) st.status = "failed";
+    st.pendingGate = null;
+    st.needsResume = false;
+  }
+  return st;
 }
 
 /**

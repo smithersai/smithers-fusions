@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { FusionError } from "../../src/errors";
 import { createCli, type CliDeps } from "../../src/cli";
 import type { EngineState, SmithersFusionsEngine } from "../../src/engine";
 import { runner } from "../integration/fixtures/cli-runner";
@@ -211,4 +212,56 @@ test("offline CLI journey resumes a lost implementation without repeating its ap
   expect((await command("review")).phase).toBe("done");
   expect(calls.filter(([name]) => name !== "state").map(([name]) => name))
     .toEqual(["advance", "resume", "advance", "advance"]);
+});
+
+test("cancelled runs never approve, reject, or acknowledge even a stranded LGTM", async () => {
+  const cancelled = { ...accepted, status: "cancelled" };
+  for (const name of ["implement", "review", "fix", "reject", "resume"]) {
+    const { command, calls } = scenario(cancelled, cancelled);
+    const data = await command(name);
+    expect(data).toMatchObject({ code: "RUN_CANCELLED", retryable: false });
+    expect(data.cta.commands[0].command).toBe("smithers-fusions result --session case1");
+    expect(calls.some(([action]) => action === "advance")).toBe(false);
+  }
+});
+
+test("cancellation during planning, gate decisions or LGTM acknowledgement is terminal", async () => {
+  const cancelled = { ...accepted, status: "cancelled", pendingGate: null };
+  const started = await scenario(cancelled).run(["plan", "do it", ...models, ...session]);
+  expect(started.code).toBe("RUN_CANCELLED");
+  for (const [cmd, initial] of [["implement", plan], ["review", implementation], ["reject", issues],
+      ["fix", issues], ["review", accepted]] as const) {
+    expect((await scenario(initial, cancelled).command(cmd)).code).toBe("RUN_CANCELLED");
+  }
+  expect((await scenario(interrupted, accepted, cancelled).command("resume")).code).toBe("RUN_CANCELLED");
+});
+
+test("result distinguishes a failed phase without output from a valid current synthesis", async () => {
+  const failed = { ...issues, status: "failed", pendingGate: null, lgtm: null, output: undefined };
+  const { command } = scenario(failed);
+  expect(await command("result")).toMatchObject({ phase: "review", status: "failed", output: null });
+  expect(await command("status")).toMatchObject({ status: "failed", hasOutput: false, terminal: true });
+  expect(await scenario(accepted).command("status")).toMatchObject({ hasOutput: true, terminal: false });
+});
+
+test("fuse forwards warnings in the JSON response", async () => {
+  const warnings = ["No valid judgment. Using an empty judgment."];
+  const run = runner(createCli({ fuseRaw: async () => ({ ...raw, warnings }) }));
+  expect((await run(["fuse", "prompt", ...models])).warnings).toEqual(warnings);
+});
+
+test.each(["failed", "cancelled"] as const)("fuse with %s status cannot claim an answer", async (status) => {
+  const run = runner(createCli({ fuseRaw: async () => ({ ...raw, status }) }));
+  const data = await run(["fuse", "prompt", ...models]);
+  expect(data.code).toBe(status === "cancelled" ? "RUN_CANCELLED" : "FUSION_FAILED");
+  expect(data.answer).toBeUndefined();
+});
+
+test("synthesis failures only surface the public recovery message", async () => {
+  const run = runner(createCli({
+    fuseRaw: async () => { throw new FusionError("Check model configuration.", { cause: new Error("private-canary") }); },
+  }));
+  const data = await run(["fuse", "prompt", ...models]);
+  expect(data).toMatchObject({ code: "FUSION_FAILED", message: "Check model configuration.", retryable: false });
+  expect(JSON.stringify(data)).not.toContain("private-canary");
 });

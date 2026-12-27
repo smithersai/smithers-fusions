@@ -21,7 +21,8 @@ smithers-fusions fuse "What's the safest way to add idempotency keys to this end
 ```
 
 Returns the synthesized answer plus the judge's breakdown. Pass `--json` for structured
-output, `--panel "a,b,c"` and `--judge "id"` to pick models.
+output, `--panel "a,b,c"` and `--judge "id"` to pick models. Check `warnings` for
+missing panel responses or an empty fallback judgment.
 
 ## The coding loop (one fusion per step)
 
@@ -66,7 +67,11 @@ smithers-fusions resume --session <id>    # recover a run interrupted mid-step (
 
 If a command returns `code: "NEEDS_RESUME"`, the run was interrupted mid-step — run
 `resume` to drive it to the next gate, then continue. A `code: "RUN_TERMINAL"` means the
-run is already done/stopped/exhausted — inspect it with `result`.
+run is already done/stopped/exhausted — inspect it with `result`. On `RUN_CANCELLED`
+or `FUSION_FAILED`, inspect the run and start a fresh session if needed. A terminal
+run accepts no gate decision even when the latest verdict was positive. If `status`
+reports `hasOutput: false`, the current phase has no synthesis and `result` returns
+`output: null`.
 
 ## Operating rules for the agent
 

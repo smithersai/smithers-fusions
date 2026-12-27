@@ -4,6 +4,7 @@ import { Cli, z } from "incur";
 import pkg from "../package.json" with { type: "json" };
 import { defaultJudge, defaultPanel } from "./agents";
 import { isTerminalPhase, SmithersFusionsEngine, type EngineState } from "./engine";
+import { FusionError } from "./errors";
 import { runFusion, type FuseResult } from "./fusion";
 import { judgment, panelResponse } from "./schemas";
 import type { FusionConfig } from "./types";
@@ -81,7 +82,7 @@ export function createCli(deps?: Partial<CliDeps>) {
         }
         throw e;
       }
-      if (st.status === "failed") return fusionFailedError(c, st.runId, st.phase);
+      if (unsuccessful(st)) return runError(c, st);
       if (st.needsResume) return needsResumeError(c, st.runId);
       return c.ok(
         { session: st.runId, phase: st.phase, plan: st.output },
@@ -99,7 +100,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
 
       const cur = await engine.state(c.options.session);
-      if (cur.status === "failed") return fusionFailedError(c, c.options.session, cur.phase);
+      if (unsuccessful(cur)) return runError(c, cur);
       if (cur.needsResume) return needsResumeError(c, c.options.session);
       if (isTerminalPhase(cur.phase)) return terminalError(c, c.options.session, cur.phase);
       if (cur.phase !== "plan") {
@@ -107,7 +108,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       }
 
       const st = await engine.advance(c.options.session);
-      if (st.status === "failed") return fusionFailedError(c, c.options.session, st.phase);
+      if (unsuccessful(st)) return runError(c, st);
       if (st.needsResume) return needsResumeError(c, c.options.session);
       return c.ok(
         { session: c.options.session, phase: st.phase, implementation: st.output },
@@ -129,7 +130,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
 
       const cur = await engine.state(c.options.session);
-      if (cur.status === "failed") return fusionFailedError(c, c.options.session, cur.phase);
+      if (unsuccessful(cur)) return runError(c, cur);
       if (cur.needsResume) return needsResumeError(c, c.options.session);
       if (isTerminalPhase(cur.phase)) return terminalError(c, c.options.session, cur.phase);
       // An LGTM whose acknowledgement never ran: skip straight to acknowledging it.
@@ -139,7 +140,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       }
 
       const st = unacknowledged ? cur : await engine.advance(c.options.session);
-      if (st.status === "failed") return fusionFailedError(c, c.options.session, st.phase);
+      if (unsuccessful(st)) return runError(c, st);
       // No verdict produced (e.g. the review synth failed): the run is now
       // mid-flight. Don't pretend lgtm:false and send the user to `fix`.
       if (st.needsResume || st.lgtm === null) return needsResumeError(c, c.options.session);
@@ -153,7 +154,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       }
       if (st.lgtm === true) {
         const done = await engine.advance(c.options.session);
-        if (done.status === "failed") return fusionFailedError(c, c.options.session, done.phase);
+        if (unsuccessful(done)) return runError(c, done);
         if (done.needsResume) return needsResumeError(c, c.options.session);
         return c.ok(
           { session: c.options.session, phase: done.phase, verdict: st.output, lgtm: true },
@@ -177,7 +178,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
 
       const cur = await engine.state(c.options.session);
-      if (cur.status === "failed") return fusionFailedError(c, c.options.session, cur.phase);
+      if (unsuccessful(cur)) return runError(c, cur);
       if (cur.needsResume) return needsResumeError(c, c.options.session);
       if (isTerminalPhase(cur.phase)) return terminalError(c, c.options.session, cur.phase);
       if (!(cur.phase === "review" && cur.lgtm === false)) {
@@ -185,7 +186,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       }
 
       const st = await engine.advance(c.options.session);
-      if (st.status === "failed") return fusionFailedError(c, c.options.session, st.phase);
+      if (unsuccessful(st)) return runError(c, st);
       if (st.needsResume) return needsResumeError(c, c.options.session);
       return c.ok(
         { session: c.options.session, phase: st.phase, fix: st.output },
@@ -202,12 +203,12 @@ export function createCli(deps?: Partial<CliDeps>) {
     async run(c) {
       if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
       let st = await engine.resume(c.options.session);
-      if (st.status === "failed") return fusionFailedError(c, c.options.session, st.phase);
+      if (unsuccessful(st)) return runError(c, st);
       // If recovery landed on an LGTM verdict awaiting acknowledgement, finish
       // it (mirrors the review command's auto-ack) so the run reaches `done`.
       if (st.phase === "review" && st.pendingGate && st.lgtm === true) {
         st = await engine.advance(c.options.session);
-        if (st.status === "failed") return fusionFailedError(c, c.options.session, st.phase);
+        if (unsuccessful(st)) return runError(c, st);
       }
       const next = nextCommandFor(c.options.session, st);
       return c.ok(
@@ -228,10 +229,11 @@ export function createCli(deps?: Partial<CliDeps>) {
     async run(c) {
       if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
       const cur = await engine.state(c.options.session);
-      if (cur.status === "failed") return fusionFailedError(c, c.options.session, cur.phase);
+      if (unsuccessful(cur)) return runError(c, cur);
       if (cur.needsResume) return needsResumeError(c, c.options.session);
       if (isTerminalPhase(cur.phase)) return terminalError(c, c.options.session, cur.phase);
       const st = await engine.advance(c.options.session, "deny", c.options.note);
+      if (unsuccessful(st)) return runError(c, st);
       return c.ok({ session: c.options.session, phase: st.phase });
     },
   });
@@ -247,6 +249,8 @@ export function createCli(deps?: Partial<CliDeps>) {
       lgtm: z.boolean().nullable(),
       pendingGate: z.string().nullable(),
       needsResume: z.boolean(),
+      terminal: z.boolean(),
+      hasOutput: z.boolean(),
     }),
     examples: [{ options: { session: "sf-123" }, description: "Check run status" }],
     async run(c) {
@@ -260,6 +264,8 @@ export function createCli(deps?: Partial<CliDeps>) {
         lgtm: st.lgtm,
         pendingGate: st.pendingGate,
         needsResume: st.needsResume,
+        terminal: unsuccessful(st) || isTerminalPhase(st.phase),
+        hasOutput: st.output !== undefined,
       });
     },
   });
@@ -271,13 +277,14 @@ export function createCli(deps?: Partial<CliDeps>) {
       session: z.string(),
       phase: z.string(),
       lgtm: z.boolean().nullable(),
+      status: z.string(),
       output: looseOutput,
     }),
     examples: [{ options: { session: "sf-123" }, description: "Show run output" }],
     async run(c) {
       if (!sessionExists(engine, c.options.session)) return missingSession(c, c.options.session);
       const st = await engine.state(c.options.session);
-      return c.ok({ session: c.options.session, phase: st.phase, lgtm: st.lgtm, output: st.output });
+      return c.ok({ session: c.options.session, status: st.status, phase: st.phase, lgtm: st.lgtm, output: st.output ?? null });
     },
   });
 
@@ -298,6 +305,7 @@ export function createCli(deps?: Partial<CliDeps>) {
       // The schemas the fusion itself validates against, so the CLI cannot drift from them.
       judgment,
       panel: z.array(panelResponse),
+      warnings: z.array(z.string()).optional(),
     }),
     examples: [{ args: { prompt: "Compare these approaches" }, description: "Run a raw fusion" }],
     async run(c) {
@@ -311,8 +319,21 @@ export function createCli(deps?: Partial<CliDeps>) {
       } catch (e) {
         return noModels(c, e);
       }
-      const result = await fuseRaw({ prompt: c.args.prompt, panel, judge });
-      return c.ok({ answer: result.answer, judgment: result.judgment, panel: result.panel });
+      let result: FuseResult;
+      try {
+        result = await fuseRaw({ prompt: c.args.prompt, panel, judge });
+      } catch (error) {
+        if (!(error instanceof FusionError)) throw error;
+        return c.error({ code: "FUSION_FAILED", message: error.message, retryable: false });
+      }
+      if (unsuccessful(result)) {
+        return c.error({
+          code: result.status === "cancelled" ? "RUN_CANCELLED" : "FUSION_FAILED",
+          message: `Fusion ${result.status}. Check the model configuration and start a new fusion.`,
+          retryable: false,
+        });
+      }
+      return c.ok({ answer: result.answer, judgment: result.judgment, panel: result.panel, warnings: result.warnings });
     },
   });
 
@@ -407,14 +428,24 @@ function needsResumeError(c: ErrorWithCta, id: string): never {
   });
 }
 
-function fusionFailedError(c: ErrorWithCta, id: string, phase: string): never {
+function unsuccessful(run: { status: string }): boolean {
+  return run.status === "failed" || run.status === "cancelled";
+}
+
+function runError(c: ErrorWithCta, st: EngineState): never {
+  const cancelled = st.status === "cancelled";
+  const reason = cancelled
+    ? "Run was cancelled"
+    : isTerminalPhase(st.phase)
+      ? "The workflow failed"
+      : `The ${st.phase} fusion failed`;
   return c.error({
-    code: "FUSION_FAILED",
+    code: cancelled ? "RUN_CANCELLED" : "FUSION_FAILED",
     message:
-      `The ${phase} fusion failed to produce valid output; this run cannot be resumed. ` +
-      `Run result --session ${sessionWord(id)} to inspect it, or start a new run.`,
+      `${reason}. This run cannot be resumed. ` +
+      `Run result --session ${sessionWord(st.runId)} to inspect it, or start a new run.`,
     retryable: false,
-    cta: nextCta("Inspect it:", `result --session ${sessionWord(id)}`, "Show the current run output"),
+    cta: nextCta("Inspect it:", `result --session ${sessionWord(st.runId)}`, "Show run status and any current output"),
   });
 }
 

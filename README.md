@@ -233,6 +233,12 @@ Any command runs in a fresh process and resumes the same run by `--session`. If 
 killed *during* a fusion or right after a gate is decided, `resume` drives the in-flight step to its next
 gate; a normal command also tells you to run `resume` when it detects an interrupted run.
 
+Check `status --session sf-… --json` before acting on a verdict. When `terminal` is true,
+no gate accepts a decision. A failed or cancelled run requires a new session. Use
+`result` to inspect the status and any current synthesis. If `hasOutput` is false,
+`result` returns `output: null`. This also applies to older sessions with no synthesis
+for the current phase. No database migration is needed.
+
 ### Operating rules
 
 - **One command per step.** Plan, then stop. Implement, then stop. The run carries state.
@@ -290,7 +296,8 @@ try {
   });
   console.log(r.answer); // synthesized answer
   console.log(r.judgment); // consensus / contradictions / blind spots
-  console.log(r.panel); // each model's raw response
+  console.log(r.panel); // valid panel responses
+  for (const warning of r.warnings ?? []) console.warn(warning);
 } catch (err) {
   if (err instanceof NoModelsError) {
     // No registered smithers accounts and no explicit --panel / --judge
@@ -311,6 +318,17 @@ if (reviewed.needsResume) {
 ```
 
 Use `fuse()` for direct `PanelMember` control or `fuseWith()` to validate the synthesized output against your own Zod v4 schema.
+
+The one-shot CLI and library results include `warnings` when some panel responses
+were unavailable or invalid, or the judge fell back to an empty judgment. Check
+these warnings before relying on apparent agreement. They contain no prompts,
+model names or raw validation errors.
+
+A missing or invalid synthesis raises `FusionError`. By default the temporary
+database and workflow logs are removed. To investigate, rerun `fuse()` or
+`fuseWith()` with `cleanup: false` and a new `dbPath` in a private directory.
+Inspect `<dbPath>.logs` locally. Remove that directory and the database and its
+sidecar files after debugging, since they may contain prompts and responses.
 
 ## How it works
 

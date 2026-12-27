@@ -108,6 +108,7 @@ describe("fuse", () => {
     });
 
     expect(result.status).toBe("finished");
+    expect(result.warnings).toBeUndefined();
     expect(result.panel).toHaveLength(3);
     expect(result.answer).toBe("Synth answer");
     expect(result.judgment.consensus).toBeArray();
@@ -137,10 +138,10 @@ describe("fuse", () => {
     expect(result.panel).toEqual([{ model: "model-a", answer: "A", confidence: "high" }]);
   });
 
-  test("returns answer text verbatim even when it is itself JSON (regression)", async () => {
-    // The raw reader JSON-parsed every text column, so `{ "a": 1 }` came back as
-    // `{"a":1}` and `"quoted"` lost its quotes.
-    for (const answer of ['{ "a": 1 }', '"quoted"', "[1, 2]", "  padded  ", "null", "42"]) {
+  // Each case runs a full workflow. Give each its own test and timeout.
+  test.each(['{ "a": 1 }', '"quoted"', "[1, 2]", "  padded  ", "null", "42"])(
+    "returns answer text verbatim even when it is itself JSON: %s",
+    async (answer) => {
       const result = await fuse({
         prompt: "q",
         panel: [member("model-a", { model: "model-a", answer: '["json", "answer"]' })],
@@ -151,8 +152,9 @@ describe("fuse", () => {
       expect(result.answer).toBe(answer);
       expect(result.panel[0]?.answer).toBe('["json", "answer"]');
       expect(result.judgment.recommendation).toBe('{"r": 1}');
-    }
-  });
+      expect(result.warnings).toBeUndefined();
+    },
+  );
 
   test("does not retry deterministic schema-validation failures", async () => {
     const dbPath = join("/tmp", `smithers-fusions-invalid-synth-${Date.now()}-${Math.random()}.db`);
@@ -180,7 +182,8 @@ describe("fuse", () => {
         cleanup: true,
         retries: 2,
       }),
-    ).rejects.toThrow(/produced no synthesized output|did not match/);
+    ).rejects.toThrow(/(produced no synthesized output|did not match).*cleanup: false/);
+    expect(existsSync(`${dbPath}.logs`)).toBe(false);
 
     expect(calls.count).toBe(1);
   });
@@ -242,6 +245,23 @@ describe("fuse", () => {
     });
 
     expect(result.answer).toBe(expected.answer);
+  });
+
+  test("degraded answers include sanitized role warnings without the prompt or malformed content", async () => {
+    const secret = "private-canary";
+    const result = await fuse({
+      prompt: secret,
+      panel: [member(secret, { malformed: secret }), member("ok", { model: "ok", answer: "valid" })],
+      judge: member("judge", { malformed: secret }),
+      synthesizer: member("synth", { answer: "answer", caveats: [] }),
+      retries: 0,
+    });
+    expect(result.panel).toHaveLength(1);
+    expect(result.judgment.recommendation).toBe("");
+    expect(result.warnings).toHaveLength(2);
+    expect(result.warnings?.[0]).toMatch(/panel/i);
+    expect(result.warnings?.[1]).toMatch(/judg/i);
+    expect(JSON.stringify(result.warnings)).not.toContain(secret);
   });
 
   test("rejects when the panel is empty", async () => {
