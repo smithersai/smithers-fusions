@@ -63,6 +63,9 @@ Runs on [Bun](https://bun.sh) `>= 1.3.0` (the durable engine uses `bun:sqlite`).
 bun add smithers-fusions
 ```
 
+Run the examples from that project. `bun run` resolves the locally installed
+`smithers-fusions` executable.
+
 It is not a hosted router and needs no special API key. By default it fuses the
 coding-agent subscriptions you already run — Claude Code, Codex, Gemini — through
 [smithers](https://smithers.sh) agents. Log in to the harnesses you want on the panel:
@@ -83,7 +86,7 @@ key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, …).
 Fan one prompt across a panel, judge the answers, synthesize one:
 
 ```sh
-smithers-fusions fuse "What's the safest way to add idempotency keys to this endpoint?" \
+bun run smithers-fusions fuse "What's the safest way to add idempotency keys to this endpoint?" \
   --panel "claude-code,codex,gemini" --judge "claude-code"
 # → synthesized answer + the judge's consensus/contradictions/blind-spots + each panelist
 ```
@@ -127,7 +130,7 @@ The skill and the MCP server both need the CLI on `PATH`, and the CLI needs
 
 ```sh
 npx skills add smithersai/smithers-fusions   # Claude Code, Codex, Cursor, opencode, Antigravity, …
-smithers-fusions skills add                  # or let the CLI install it, with one skill per command
+bun run smithers-fusions skills add                  # or let the CLI install it, with one skill per command
 ```
 
 The skill teaches the agent to call one `smithers-fusions` command per step in a shell.
@@ -139,8 +142,8 @@ Nothing runs in the background and no server is registered.
 with every agent the CLI detects, or with one:
 
 ```sh
-smithers-fusions mcp add
-smithers-fusions mcp add --agent claude-code
+bun run smithers-fusions mcp add
+bun run smithers-fusions mcp add --agent claude-code
 ```
 
 Or configure the client yourself:
@@ -192,7 +195,7 @@ by approving its changes. You never touch the CLI.
 ### One-shot fusion
 
 ```sh
-smithers-fusions fuse "Compare optimistic vs pessimistic locking for this workload"
+bun run smithers-fusions fuse "Compare optimistic vs pessimistic locking for this workload"
 # → synthesized answer + the judge's consensus/contradictions/blind-spots + each panelist
 ```
 
@@ -202,31 +205,31 @@ Add `--json` for structured output; `--panel "a,b,c"` / `--judge "id"` to choose
 
 ```sh
 # 1. PLAN — a fusion drafts the plan and opens a durable run
-smithers-fusions plan "add rate limiting and audit logging"
+bun run smithers-fusions plan "add rate limiting and audit logging"
 # → { session: "sf-…", phase: "plan", plan: { steps, risks, files }, cta: { … } }
 
 # 2. IMPLEMENT — approve the plan; a fusion synthesizes the implementation (you apply it)
-smithers-fusions implement --session sf-…
+bun run smithers-fusions implement --session sf-…
 
 # 3. REVIEW — a fusion reviews the work and returns a verdict
-smithers-fusions review --session sf-…
+bun run smithers-fusions review --session sf-…
 # → lgtm: false → CTA: fix     |     lgtm: true → done
 
 # 4. FIX — a fusion synthesizes fixes for the issues (you apply them)
-smithers-fusions fix --session sf-…
+bun run smithers-fusions fix --session sf-…
 
 # 5. REVIEW again — loop until the panel agrees (bounded to 16 review→fix rounds)
-smithers-fusions review --session sf-…
+bun run smithers-fusions review --session sf-…
 # → lgtm: true ✅   |   16 rounds without lgtm → phase: "exhausted" (lgtm: false)
 ```
 
 ### Inspect, resume, or abandon
 
 ```sh
-smithers-fusions status --session sf-…   # phase, iteration, lgtm, pending gate
-smithers-fusions result --session sf-…   # the current phase's synthesized output
-smithers-fusions resume --session sf-…   # recover a run interrupted mid-step (crash recovery)
-smithers-fusions reject --session sf-…   # deny the pending gate and stop the run
+bun run smithers-fusions status --session sf-…   # phase, iteration, lgtm, pending gate
+bun run smithers-fusions result --session sf-…   # the current phase's synthesized output
+bun run smithers-fusions resume --session sf-…   # recover a run interrupted mid-step (crash recovery)
+bun run smithers-fusions reject --session sf-…   # deny the pending gate and stop the run
 ```
 
 Any command runs in a fresh process and resumes the same run by `--session`. If a process is
