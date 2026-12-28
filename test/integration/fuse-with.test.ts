@@ -186,6 +186,30 @@ describe("persisted custom synthesis", () => {
     expect((await run(schema, { title: "T" })).output).toStrictEqual({ title: "T" });
   }, 30_000);
 
+  test("a transformed field survives persistence as its parsed value", async () => {
+    const schema = z.object({ count: z.string().transform(Number) });
+    const result = await run(schema, { count: "007" });
+    expect(result.status).toBe("finished");
+    expect(result.output).toStrictEqual({ count: 7 });
+  }, 30_000);
+
+  test("a strict synthesis applies field transforms once and still rejects invalid input", async () => {
+    const schema = z.strictObject({ title: z.string().min(1).transform((title) => `Title: ${title}`) });
+    expect((await run(schema, { title: "T" })).output).toStrictEqual({ title: "Title: T" });
+    await expect(run(schema, { title: "" })).rejects.toThrow(/no synthesized output/);
+    await expect(run(schema, { title: "T", other: 1 })).rejects.toThrow(/no synthesized output/);
+  }, 30_000);
+
+  test("a stored field must still pass the caller's transform on read", async () => {
+    const title = z.string().transform((value, ctx) => {
+      ctx.addIssue({ code: "custom", message: "rejected on read" });
+      return value;
+    });
+    for (const schema of [z.object({ title }), z.strictObject({ title })]) {
+      await expect(run(schema, { title: "T" })).rejects.toThrow(/did not match the expected schema/);
+    }
+  }, 30_000);
+
   test("a loose schema returns no workflow metadata", async () => {
     const schema = z.looseObject({ title: z.string() });
     expect((await run(schema, { title: "T" })).output).toStrictEqual({ title: "T" });

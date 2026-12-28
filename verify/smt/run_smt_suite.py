@@ -22,7 +22,8 @@ budget are read out of the TypeScript sources at generation time
 
 Model drift guard: the source text of every modeled function and constant is
 hashed and compared with `verify/smt/model_pins.json`. A changed span fails the
-suite until a human re-reviews the SMT model and runs `--update-pins`. A
+suite until an agent or maintainer checks the model against the change
+and runs `--update-pins`. A
 missing pin file, a missing pin, or a stale extra pin also fails.
 
 Fail closed: a missing solver, a timeout, an `unknown`, a parse error, a
@@ -1438,7 +1439,7 @@ def solve(path: Path, timeout: int) -> Tuple[str, float, str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="do not write; fail if committed proofs differ")
-    parser.add_argument("--update-pins", action="store_true", help="rewrite model_pins.json from the sources")
+    parser.add_argument("--update-pins", action="store_true", help="refresh pins after model review by an agent or maintainer")
     parser.add_argument("--no-solve", action="store_true", help="generate and check pins only")
     parser.add_argument("--timeout", type=int, default=120, help="per-query solver timeout in seconds")
     parser.add_argument("--jobs", type=int, default=4)

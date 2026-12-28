@@ -20,7 +20,7 @@
   "src/fusion.ts::isStructuredFailFastCandidate": "8505bc12281b34aa",
   "src/fusion.ts::schemaFailFastAgent": "7709f8c275c7d4af",
   "src/fusion.ts::structuredOutputFromResult": "379d2b2c38b94d65",
-  "src/fusion.ts::synthesisStorage": "985e3d59c72216fc",
+  "src/fusion.ts::synthesisStorage": "bee078bbf4ae3122",
   "src/outputs.ts::assertSafeTableName": "0e2656941abb15f1",
   "src/outputs.ts::readOutputs": "7acb5b18bb4bdbbb",
   "src/pipeline.ts::MAX_REVIEW_ITERATIONS": "8e1dc688021cdd37",

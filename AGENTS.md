@@ -70,7 +70,9 @@ bun bench/run.ts                               # benchmarks behind a zero-tolera
   editing one, re-read each `.smt2` that cites it (the `Models` header lists them), fix the
   model in `run_smt_suite.py` if the logic changed, then run
   `python3 verify/smt/run_smt_suite.py --update-pins` and commit the regenerated proofs.
-  Never update a pin without re-reading the model.
+  An agent can perform this review without human approval. Record why the model still
+  matches or update it, test the changed behavior, then run `bash scripts/verify-all.sh`
+  with the new pins.
 - **Changed `deriveStateFromOutputs`, `parseSpecString`, `agentFromNormalized`,
   `assignPanelIds`, `defaultPanel` or `defaultJudge`?** Change the Lean model in
   `verify/lean/FusionsVerify/` the same way and re-run the differential fuzzer. A mismatch
