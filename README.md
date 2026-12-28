@@ -409,3 +409,15 @@ The `fuse` row is orchestration overhead only (stub agents answer instantly): ab
 ## License
 
 MIT
+
+## Tested behavior
+
+The [fusion integration tests](test/integration/fuse.dataflow.test.ts) use stub agents to check that the judge receives all panel answers and that the synthesizer receives both the answers and the judgment. The [engine tests](test/unit/engine.test.ts) check phase selection from persisted outputs. The [structured output tests](test/integration/fuse-with.test.ts) check that a field transform is applied once. A string such as `"007"` transformed with `Number` comes back as the number `7`. No live model is needed.
+
+Run the linked tests from the repository root after installing dependencies.
+
+```sh
+bun test test/unit/cli-offline.test.ts test/unit/cli.test.ts test/unit/coerce.test.ts test/unit/engine.test.ts test/integration/fuse-with.test.ts test/integration/fuse.dataflow.test.ts
+```
+
+If you change a linked test, update this page in the same change. [How Smithers checks the links](https://github.com/smithersai/action/blob/2c1ef951d3fdb397325333f7c3a26429e5a315af/docs/impact.md)

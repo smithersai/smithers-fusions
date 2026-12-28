@@ -1,0 +1,10 @@
+{
+  "README.md": [
+    "test/unit/cli-offline.test.ts",
+    "test/unit/cli.test.ts",
+    "test/unit/coerce.test.ts",
+    "test/unit/engine.test.ts",
+    "test/integration/fuse-with.test.ts",
+    "test/integration/fuse.dataflow.test.ts"
+  ]
+}
