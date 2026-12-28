@@ -124,6 +124,18 @@ describe("coerceToSchema", () => {
     expect(coerceToSchema(schema, value)).toEqual(inner);
   });
 
+  test("scalar siblings preserve the outer payload regardless of key order or durable row metadata", () => {
+    const schema = z.object({ answer: z.string(), value: z.union([z.string(), z.number(), z.boolean()]) });
+    const answer = JSON.stringify({ answer: "inner", value: "replacement" });
+    for (const value of [false, true, 0, -1, 0.5, " ", "0", "false", "雪"]) {
+      for (const outer of [{ answer, value }, { value, answer }]) {
+        const stored = { nodeId: "plan-synth", __smithersProvenanceSeq: 0, ...outer };
+        expect(coerceToSchema(schema, stored)).toEqual(outer);
+        expect(coerceToSchema(schema, JSON.stringify(stored))).toEqual(outer);
+      }
+    }
+  });
+
   // [13] isStringSchema must unwrap an optional() wrapper to find the inner string,
   // so step 5 re-stringifies an object that arrived in an optional string field.
   // (the unwrap loop body, line 170)

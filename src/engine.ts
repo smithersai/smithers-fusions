@@ -266,7 +266,7 @@ function hasStatus(value: unknown): value is { status: string } {
 
 function stripMeta(row: Row | undefined): unknown {
   if (!row) return undefined;
-  const { runId: _r, nodeId: _n, iteration: _i, ...rest } = row as Record<string, unknown>;
+  const { runId: _r, nodeId: _n, iteration: _i, __smithersProvenanceSeq: _seq, ...rest } = row;
   return rest;
 }
 

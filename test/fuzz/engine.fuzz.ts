@@ -29,7 +29,16 @@ function checkState(st: EngineState, outs: Outs): number {
   check(!waiting || st.status === "waiting-approval", "pending gate without waiting-approval status", st);
   check(!st.needsResume || st.status === "running", "resumable state without running status", st);
   if (waiting) check(!outs.gate!.some((row) => row.nodeId === st.pendingGate), "pending gate already has a decision row", st);
-  return 7;
+  if (st.output !== undefined) {
+    const payload = st.output;
+    check(
+      typeof payload === "object" && payload !== null &&
+        ["runId", "nodeId", "iteration", "__smithersProvenanceSeq"].every((key) => !Object.hasOwn(payload, key)),
+      "durable metadata reached public output",
+      st,
+    );
+  }
+  return 7 + Number(waiting) + Number(st.output !== undefined);
 }
 
 function walk(r: Rng, lgtmRate: number, denyRate: number): number {
@@ -73,18 +82,19 @@ function walk(r: Rng, lgtmRate: number, denyRate: number): number {
       continue;
     }
     // needsResume: the pending fusion runs and persists its synthesizer row.
+    const meta = { runId: "run", iteration: 0, __smithersProvenanceSeq: stepIndex };
     switch (st.phase) {
       case "plan":
-        outs.plan!.push({ nodeId: "plan-synth", steps: [] });
+        outs.plan!.push({ ...meta, nodeId: "plan-synth", steps: [] });
         break;
       case "implement":
-        outs.implementation!.push({ nodeId: "impl-synth", summary: "" });
+        outs.implementation!.push({ ...meta, nodeId: "impl-synth", summary: "" });
         break;
       case "review":
-        outs.reviewVerdict!.push({ nodeId: `review-${st.iteration}-synth`, lgtm: r.bool(lgtmRate) });
+        outs.reviewVerdict!.push({ ...meta, nodeId: `review-${st.iteration}-synth`, lgtm: r.bool(lgtmRate) });
         break;
       case "fix":
-        outs.fix!.push({ nodeId: `fix-${st.iteration}-synth`, summary: "" });
+        outs.fix!.push({ ...meta, nodeId: `fix-${st.iteration}-synth`, summary: "" });
         break;
       default:
         check(false, "resumable state in a phase with no fusion", st);
@@ -96,7 +106,7 @@ function walk(r: Rng, lgtmRate: number, denyRate: number): number {
 
 export const target: FuzzTarget = {
   name: "engine-driver-walk",
-  attacks: "deriveStateFromOutputs: termination, progress, phase/gate/status invariants",
+  attacks: "deriveStateFromOutputs: termination, progress, phase/gate/status invariants and public output fields",
   iterations: 60_000,
   run(r, iterations): FuzzReport {
     let checks = 0;

@@ -87,13 +87,14 @@ test("a gap in the fix chain resumes from the associated issues", () => {
 });
 
 test("row metadata is removed only at the top level", () => {
-  const nested = { runId: "related", nodeId: "nested", iteration: 42 };
-  const row = { ...review(0), runId: "old", iteration: 99, evidence: [nested] };
+  const nested = { runId: "related", nodeId: "nested", iteration: 42, __smithersProvenanceSeq: 7 };
+  const row = { ...review(0), runId: "old", iteration: 99, __smithersProvenanceSeq: 0, evidence: [nested] };
   const result = state({ ...history(), reviewVerdict: [row] });
   expect(result.runId).toBe("current");
   expect(result.iteration).toBe(0);
   expect(result.output).toEqual({ summary: "review 0", lgtm: false, evidence: [nested] });
   expect(row.runId).toBe("old");
+  expect(row.__smithersProvenanceSeq).toBe(0);
 });
 
 test("an ended runtime between review rounds cannot be resumed", () => {

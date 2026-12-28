@@ -242,6 +242,10 @@ no gate accepts a decision. A failed or cancelled run requires a new session. Us
 `result` returns `output: null`. This also applies to older sessions with no synthesis
 for the current phase. No database migration is needed.
 
+For a saved run, the CLI and engine omit the storage fields `runId`, `nodeId`,
+`iteration` and `__smithersProvenanceSeq` from the top level of `output`.
+Nested user data keeps its original keys and values, including strings that look like JSON.
+
 ### Operating rules
 
 - **One command per step.** Plan, then stop. Implement, then stop. The run carries state.
@@ -416,6 +420,10 @@ MIT
 ## Tested behavior
 
 The [fusion integration tests](test/integration/fuse.dataflow.test.ts) use stub agents to check that the judge receives all panel answers and that the synthesizer receives both the answers and the judgment. The [engine tests](test/unit/engine.test.ts) check phase selection from persisted outputs. The [structured output tests](test/integration/fuse-with.test.ts) check that a field transform is applied once. A string such as `"007"` transformed with `Number` comes back as the number `7`. No live model is needed.
+
+The [coercion tests](test/unit/coerce.test.ts) cover a payload whose answer contains
+another complete JSON response. A sibling field set to `false` or `0` carries data,
+so the outer response stays intact regardless of field order.
 
 Run the linked tests from the repository root after installing dependencies.
 

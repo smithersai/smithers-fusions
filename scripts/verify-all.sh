@@ -118,6 +118,10 @@ PY
   sed -i.bak 's/    for (let n = 2; used.has(id); n++) id = `${baseId}#${n}`;/    for (let n = 3; used.has(id); n++) id = `${baseId}#${n}`;/' src/agents.ts
   gate "fail-closed: benchmark parity gate rejects a wrong answer" must_fail bun bench/run.ts --rounds 1
   restore
+  # 9. The persisted sequence number accidentally survives public output projection.
+  sed -i.bak 's/__smithersProvenanceSeq: _seq, //' src/engine.ts
+  gate "fail-closed: engine fuzz rejects durable output metadata" must_fail bun test/fuzz/run.ts --scale 0.01 --only engine-driver-walk
+  restore
   rm -rf "${BACKUP}"
   find src verify/smt -name '*.bak' -delete
 fi
