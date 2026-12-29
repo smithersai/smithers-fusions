@@ -95,13 +95,6 @@ export class SmithersFusionsEngine {
     }
   }
 
-  private async resumeRun(
-    runId: string,
-    pieces: { workflow: unknown; api: { db: unknown; tables: unknown }; adapter: RunReader },
-  ): Promise<EngineState> {
-    return await this.runResumeWorkflow(runId, pieces);
-  }
-
   private async runResumeWorkflow(
     runId: string,
     pieces: { workflow: unknown; api: { db: unknown; tables: unknown }; adapter: RunReader },
@@ -178,13 +171,13 @@ export class SmithersFusionsEngine {
       if (!before.pendingGate) {
         // No gate to decide. If the run was interrupted mid-fusion, drive it
         // forward; if it is terminal, there is nothing to do.
-        if (before.needsResume) return await this.resumeRun(runId, { workflow, api, adapter });
+        if (before.needsResume) return await this.runResumeWorkflow(runId, { workflow, api, adapter });
         return before;
       }
 
       const decide = decision === "approve" ? approveNode : denyNode;
       await Effect.runPromise(decide(adapter as never, runId, before.pendingGate, 0, note) as never);
-      return await this.resumeRun(runId, { workflow, api, adapter });
+      return await this.runResumeWorkflow(runId, { workflow, api, adapter });
     } finally {
       this.closeApi(api);
     }
@@ -301,6 +294,10 @@ function currentPhaseState(runId: string, realStatus: string | undefined, outs: 
     else if (!terminalPhase) st.status = "failed";
     st.pendingGate = null;
     st.needsResume = false;
+  } else if (st.phase === "stopped") {
+    // A persisted denial ends the pipeline even if the runtime crashed
+    // before recording its final status. No gate or task can resume it.
+    st.status = "finished";
   }
   return st;
 }
@@ -322,7 +319,9 @@ export function withCommittedDecision(st: EngineState, decisionStatus: string | 
  * Pure derivation of the run's phase from its persisted outputs — mirrors the
  * pipeline's render conditions. Pure + synchronous so it is trivially testable.
  * `realStatus` is the runtime's reported run status, used only as a hint for
- * terminal states; otherwise the status is derived from the phase.
+ * terminal states. This row model treats a run that ended before synthesis
+ * as failed. The public engine reconciles cancellations and stale runtime
+ * statuses in currentPhaseState before returning a state to callers.
  */
 export function deriveStateFromOutputs(runId: string, realStatus: string | undefined, outs: Outputs): EngineState {
   const synth = (schemaKey: string, prefix: string): Row | undefined =>

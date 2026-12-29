@@ -139,6 +139,30 @@ test("resume converges permanent synth failure to a non-resumable failed state",
   }
 }, 60_000);
 
+test("a persisted denial remains terminal if the runtime status write was interrupted", async () => {
+  const open = () => new SmithersFusionsEngine({ dir, agentFor: makeStubAgentFor({ failReview: false }) });
+  const engine = open();
+  const runId = "interrupted-denial";
+  await engine.start("task", { panel: ["a"], judge: "j" }, runId);
+  const denied = await engine.advance(runId, "deny");
+  expect(denied.phase).toBe("stopped");
+  const db = new Database(engine.dbPathFor(runId));
+  try {
+    for (const status of ["running", "waiting-approval", "finished", "failed", "cancelled"]) {
+      db.query("UPDATE _smithers_runs SET status=? WHERE run_id=?").run(status, runId);
+      const expected = status === "failed" || status === "cancelled" ? status : "finished";
+      const state = await open().state(runId);
+      expect(state).toMatchObject({
+        status: expected, phase: "stopped", pendingGate: null, needsResume: false, output: denied.output,
+      });
+      expect(await open().resume(runId)).toEqual(state);
+      expect(await open().advance(runId)).toEqual(state);
+    }
+  } finally {
+    db.close();
+  }
+}, 60_000);
+
 test.each(["failed", "cancelled"])("%s at a gate prevents any further decision or resume", async (status) => {
   const engine = new SmithersFusionsEngine({ dir, agentFor: makeStubAgentFor({ failReview: false }) });
   const runId = "terminal-" + status;
