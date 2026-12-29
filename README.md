@@ -20,7 +20,7 @@
 
 ## Overview
 
-Run a fusion locally through the CLI or TypeScript library using your existing coding-agent subscriptions. Each model answers the same prompt. A judge identifies gaps in the responses, and a final model combines them into one answer. You can repeat that process as you plan, implement, review, and fix code until the panel says LGTM.
+Run a fusion locally through the CLI or TypeScript library using your existing coding-agent subscriptions. Each model answers the same prompt. A judge identifies gaps in the responses, and a final model combines them into one answer. The coding loop uses a fusion for each plan, implementation, review and fix. The review verdict determines whether another fix is needed.
 
 Built on [smithers](https://smithers.sh) (durable workflow runtime) and
 [incur](https://github.com/wevm/incur) (CLI, skill, and MCP framework).
@@ -107,9 +107,17 @@ plan ──▶◇   implement ──▶◇   review ──▶◇
 ◇ = an approval gate the agent clears by calling the next command.
 ```
 
-Plan with a fusion. Implement with a fusion. Review with a fusion; a failed review triggers
-fixes, re-reviewed by a fusion, until the panel agrees. No single model grades its own
-homework. It is one durable smithers run with `<Approval>` gates between phases, so a crash,
+Plan with a fusion. Implement with a fusion. Review with a fusion.
+The synthesizer weighs the panel answers and the judge's analysis, then writes the
+review verdict. It can return `lgtm: true` even when a panelist disagrees. Once the
+review gate is approved, that verdict ends the run. A negative verdict leads to
+a fix and another review. After 16 unsuccessful rounds the run ends as
+`exhausted` with the last fix unreviewed.
+
+By default the judge also serves as the synthesizer. The same model can therefore
+write both the implementation guidance and the verdict.
+
+The loop is one durable smithers run with `<Approval>` gates between phases, so a crash,
 restart, or day-later resume picks up where it left off.
 
 ## For humans: install the skill, then ask your agent
@@ -179,7 +187,7 @@ tool timeout if it cuts calls short.
 ### Then prompt your agent
 
 > "Use smithers-fusions to plan and implement rate limiting and audit logging, and keep
-> reviewing with a fusion until the panel says LGTM."
+> reviewing with a fusion until the verdict is LGTM or the review budget runs out."
 
 > "Ask a fusion for the safest way to add idempotency keys to this endpoint."
 
@@ -218,7 +226,7 @@ bun run smithers-fusions review --session sf-…
 # 4. FIX — a fusion synthesizes fixes for the issues (you apply them)
 bun run smithers-fusions fix --session sf-…
 
-# 5. REVIEW again — loop until the panel agrees (bounded to 16 review→fix rounds)
+# 5. REVIEW again until LGTM or the 16-round limit
 bun run smithers-fusions review --session sf-…
 # → lgtm: true ✅   |   16 rounds without lgtm → phase: "exhausted" (lgtm: false)
 ```
@@ -251,9 +259,9 @@ Nested user data keeps its original keys and values, including strings that look
 - **One command per step.** Plan, then stop. Implement, then stop. The run carries state.
 - **You make the edits.** `implement` and `fix` return guidance, not file writes — apply
   the changes, then call the next command.
-- **Don't skip `review`.** Loop fix → review until LGTM; the panel catches what one model
-  misses. The loop is bounded to 16 rounds — if it never agrees the run ends in the
-  `exhausted` phase (`lgtm: false`) carrying the last fix, not a false `done`.
+- **Check the review verdict.** Apply the suggested fix before requesting the
+  next review. If all 16 reviews return `lgtm: false`, inspect the final fix
+  yourself. The run ends in the `exhausted` phase.
 - **Follow the CTA.** Every response names the exact next command.
 - **Widen the panel for hard problems** with `--panel` / `--judge`.
 
@@ -424,6 +432,11 @@ The [fusion integration tests](test/integration/fuse.dataflow.test.ts) use stub 
 The [coercion tests](test/unit/coerce.test.ts) cover a payload whose answer contains
 another complete JSON response. A sibling field set to `false` or `0` carries data,
 so the outer response stays intact regardless of field order.
+
+The [offline CLI tests](test/unit/cli-offline.test.ts) check argument handling,
+JSON output and navigation through a named session. The [CLI command tests](test/unit/cli.test.ts)
+check how commands advance or resume a run, suggest the next command and report
+errors such as `NO_MODELS` and `FUSION_FAILED`.
 
 Run the linked tests from the repository root after installing dependencies.
 
