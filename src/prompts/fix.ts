@@ -2,7 +2,7 @@ import type { Plan, ReviewVerdict } from "../schemas";
 
 export function fixPrompt(task: string, plan: Plan, context: string, issues: ReviewVerdict["issues"]): string {
   return [
-    "Fix the reviewed issues. Target the existing implementation described below — do not start over.",
+    "Propose fixes for the reviewed issues in the existing implementation. Do not edit files.",
     `Task: ${task}`,
     "",
     "Plan:",

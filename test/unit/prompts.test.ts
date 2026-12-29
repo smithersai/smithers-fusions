@@ -29,11 +29,19 @@ const judgment: Judgment = {
 };
 
 describe("prompts", () => {
-  test("panelistPrompt embeds the question and role", () => {
-    const prompt = panelistPrompt("How should we plan?", "skeptical reviewer");
-
+  test("panelistPrompt separates the expert role from the member ID", () => {
+    const prompt = panelistPrompt("How should we plan?", "member-1");
     expect(prompt).toContain("How should we plan?");
-    expect(prompt).toContain("skeptical reviewer");
+    expect(prompt).toContain("Role: independent expert panelist");
+    expect(prompt).toContain("Panel member ID: member-1");
+    expect(panelistPrompt("question")).not.toContain("Panel member ID:");
+  });
+
+  test("implementation and fix prompts request proposals without file edits", () => {
+    for (const prompt of [implementPrompt("task", plan), fixPrompt("task", plan, "diff", [])]) {
+      expect(prompt).toContain("Propose");
+      expect(prompt).toContain("Do not edit files");
+    }
   });
 
   test("judgePrompt embeds responses and judgment field names", () => {

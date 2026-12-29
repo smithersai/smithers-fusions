@@ -2,7 +2,7 @@ import type { Plan } from "../schemas";
 
 export function implementPrompt(task: string, plan: Plan): string {
   return [
-    "Implement the task according to the approved plan.",
+    "Propose file changes for the approved plan. Do not edit files.",
     `Task: ${task}`,
     "",
     "Plan:",

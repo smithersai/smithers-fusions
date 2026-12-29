@@ -81,21 +81,39 @@ describe("coerceToSchema", () => {
     });
   });
 
-  // [10] When more than one sibling field validates against the whole schema the
-  // unwrap is ambiguous; coerce must be deterministic and fall through to the
-  // direct parse rather than silently picking the first key.
-  test("does not silently unwrap when two sibling fields both validate (ambiguous)", () => {
-    const permissive = z.object({ a: z.string().optional(), b: z.string().optional() });
-    const value = { a: "{}", b: "{}" }; // both parse to {}, which validates
-    // Deterministic: the top-level object is itself valid, so it is returned as-is.
-    expect(coerceToSchema(permissive, value)).toEqual({ a: "{}", b: "{}" });
+  test("keeps the outer value when two nested payloads validate", () => {
+    const schema = z.object({ note: z.string().optional() });
+    // Metadata keys do not count as siblings. Both payloads must participate
+    // in the ambiguity check even though Zod drops the metadata field.
+    const note = '{"note":"first"}';
+    const metadata = '{"note":"second"}';
+    for (const value of [{ note, metadata }, { metadata, note }]) {
+      expect(coerceToSchema(schema, value)).toEqual({ note });
+    }
+  });
+
+  test("preserves valid top-level text even when it looks like JSON", () => {
+    for (const text of ['{"note":1}', '["a"]', "null", "false", '"a"']) {
+      expect(coerceToSchema(z.string(), text)).toBe(text);
+      expect(safeCoerce(z.string(), text)).toBe(text);
+    }
+  });
+
+  test("repairs only invalid fields and preserves JSON-looking prose", () => {
+    const tags = z.array(z.string());
+    const input = { note: '{"x":1}', tags: '["y"]' };
+    for (const note of [z.unknown(), z.union([z.string(), z.number()])]) {
+      expect(coerceToSchema(z.object({ note, tags }), input)).toEqual({ ...input, tags: ["y"] });
+    }
+    const transformed = z.object({ note: z.string().transform((t) => t.toUpperCase()), tags });
+    expect(coerceToSchema(transformed, input)).toEqual({ note: '{"X":1}', tags: ["y"] });
   });
 
   // [11] A whole-value JSON string that parses to an object which does NOT validate
   // directly (its `answer` field is an object, not a string). Step 1 parses it but
   // the direct parse of step 1 fails, so the parsed object becomes the candidate
-  // and step 5 re-stringifies the object-valued string field to recover. (lines 43-44)
-  test("parses a JSON string whose object needs step-5 re-stringification to validate", () => {
+  // and step 4 re-stringifies the object-valued string field to recover. (lines 43-44)
+  test("parses a JSON string whose object needs step-4 re-stringification to validate", () => {
     const value = JSON.stringify({ answer: { port: 8080 }, caveats: [] });
     expect(coerceToSchema(fa, value)).toEqual({
       answer: JSON.stringify({ port: 8080 }),
@@ -137,7 +155,7 @@ describe("coerceToSchema", () => {
   });
 
   // [13] isStringSchema must unwrap an optional() wrapper to find the inner string,
-  // so step 5 re-stringifies an object that arrived in an optional string field.
+  // so step 4 re-stringifies an object that arrived in an optional string field.
   // (the unwrap loop body, line 170)
   test("re-stringifies an object in an OPTIONAL string field (unwraps the optional wrapper)", () => {
     const schema = z.object({ note: z.string().optional(), n: z.number() });

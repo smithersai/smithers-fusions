@@ -37,8 +37,10 @@ type CoerceResult<T> = { ok: true; data: T } | { ok: false; value: unknown };
 function tryCoerce<T>(schema: z.ZodType<T>, value: unknown): CoerceResult<T> {
   let candidate = value;
 
-  // 1. The whole value is a JSON string encoding the object.
+  // 1. Only decode whole-value text when the schema rejects the text itself.
   if (typeof value === "string") {
+    const text = schema.safeParse(value);
+    if (text.success) return { ok: true, data: text.data };
     const parsed = tryJson(value);
     // The parsed object can itself contain a double-encoded field.
     if (parsed !== undefined) candidate = parsed;
@@ -89,14 +91,19 @@ function tryCoerce<T>(schema: z.ZodType<T>, value: unknown): CoerceResult<T> {
     const direct = schema.safeParse(c);
     if (direct.success) return { ok: true, data: direct.data };
 
-    // Decode structured fields and restore text in one pass. The same row
-    // can contain both forms. Leave JSON-looking prose byte-for-byte intact.
+    // 4. Repair structured fields and text together. Use the failed parse
+    // to avoid running field transforms separately or changing valid siblings.
     if (isPlainObject(c)) {
+      const invalid = new Set(direct.error.issues.map((issue) => issue.path[0]));
       const stringKeys = stringFieldKeys(schema);
       const fixed: Record<string, unknown> = {};
       let changed = false;
       for (const [key, field] of Object.entries(c)) {
         let next = field;
+        if (!invalid.has(key)) {
+          fixed[key] = field;
+          continue;
+        }
         if (stringKeys.has(key)) {
           if (isPlainObject(field) || Array.isArray(field)) next = tryStringify(field) ?? field;
         } else if (typeof field === "string") {
@@ -118,7 +125,7 @@ function tryCoerce<T>(schema: z.ZodType<T>, value: unknown): CoerceResult<T> {
   const recovered = attempt(candidate);
   if (recovered) return recovered;
 
-  // 6. A persisted row encodes an ABSENT optional field as SQL NULL, which reads
+  // 5. A persisted row encodes an ABSENT optional field as SQL NULL, which reads
   //    back as `null`; `z.string().optional()` rejects `null`. Drop null-valued
   //    keys and retry field recovery. A null the field's own schema accepts
   //    (`.nullable()`) is real data and is kept.
