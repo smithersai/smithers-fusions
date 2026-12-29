@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { rng } from "../../verify/diff/prng";
 import { targets } from "../fuzz/targets";
 
-// Each fuzz target at a small, fixed-seed count, so `bun test` exercises every
-// fuzz property on every run. The full campaign is `bun run fuzz`.
+// Run a small fixed-seed sample of each target except fusion-havoc.
+// Use `bun run fuzz` for the full campaign.
 describe("fuzz targets (smoke)", () => {
   for (const target of targets.filter((t) => t.name !== "fusion-havoc")) {
     test(`${target.name}: ${target.attacks}`, async () => {

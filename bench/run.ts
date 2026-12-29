@@ -5,12 +5,11 @@
  *   bun bench/run.ts [--rounds 30] [--seed 7] [--json out.json]
  *
  * Method
- *  1. PARITY GATE. Before any timing, every benchmarked function runs over a
- *     seeded corpus and its answer is compared with an independent reference
- *     (`bench/reference.ts`, or the known canonical value). One mismatch aborts
- *     the run with exit 1: a fast wrong answer is never reported.
- *  2. COLD. The first sample of each benchmark is taken before any warm-up and
- *     reported separately (it includes JIT tiering and lazy initialization).
+ *  1. PARITY GATE. Check pure functions against references on seeded inputs
+ *     or fixed expected values for coerceToSchema. Check fuse on every sample.
+ *     A mismatch exits with status 1 and suppresses the timings.
+ *  2. COLD. Report the first timed sample after parity and before five warm-up
+ *     passes. The parity checks may have warmed the pure functions already.
  *  3. WARM, INTERLEAVED. After warm-up, `rounds` rounds are run; each round
  *     takes one sample of every benchmark in turn (A B C A B C ...), so slow
  *     drift of the machine lands on all benchmarks equally instead of on

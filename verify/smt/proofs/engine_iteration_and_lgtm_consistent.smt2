@@ -2,9 +2,10 @@
 ;; Theorem : engine_iteration_and_lgtm_consistent
 ;; Suite   : verify/smt/run_smt_suite.py (generated; do not edit by hand)
 ;; Claim   :
-;;   For every row combination: 0 <= iteration <= 16; iteration = 16 only when exhausted;
-;;   the fix phase always carries lgtm = false; plan and implement carry lgtm = null and
-;;   iteration 0; lgtm is one of null / false / true.
+;;   For every row combination, 0 <= iteration <= 16 and -1 <= gate <= 33.
+;;   Iteration equals 16 if and only if the phase is exhausted. The fix phase carries
+;;   lgtm = false. Plan and implement carry lgtm = null and iteration 0.
+;;   In all phases lgtm is one of null / false / true.
 ;; Notes   :
 ;;   Rows are abstracted to what the code reads: a synthesizer row exists or not; a review row
 ;;   is r_lgtm when `lgtm === true`, else r_issues; a gate row is absent (undecided), or has

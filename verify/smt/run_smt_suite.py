@@ -842,9 +842,10 @@ def run_theorems() -> List[Theorem]:
         Theorem(
             name="engine_iteration_and_lgtm_consistent",
             claim=(
-                f"For every row combination: 0 <= iteration <= {MAX_ITERS}; iteration = {MAX_ITERS} only when exhausted;\n"
-                "the fix phase always carries lgtm = false; plan and implement carry lgtm = null and\n"
-                "iteration 0; lgtm is one of null / false / true."
+                f"For every row combination, 0 <= iteration <= {MAX_ITERS} and -1 <= gate <= {max(ALL_GATES)}.\n"
+                f"Iteration equals {MAX_ITERS} if and only if the phase is exhausted. The fix phase carries\n"
+                "lgtm = false. Plan and implement carry lgtm = null and iteration 0.\n"
+                "In all phases lgtm is one of null / false / true."
             ),
             decls=RUN_BASE,
             hyps=[],
