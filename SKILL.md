@@ -29,7 +29,7 @@ missing panel responses or an empty fallback judgment.
 You apply the edits. smithers-fusions is the fusion brain: it plans, it reviews the
 change summary each step synthesizes (a `{ summary, changes: [{file, description}] }`
 list, not a literal code diff), and it synthesizes fixes. Call one command per step.
-Each command prints a **Next:** call-to-action with the exact command to run next — follow it.
+Follow the suggested command when one appears. Successful `fuse`, `status`, `result` and `reject` responses omit the `cta` field.
 
 1. **Plan.** A fusion drafts the plan and opens a session.
    ```sh
@@ -81,7 +81,7 @@ reports `hasOutput: false`, the current phase has no synthesis and `result` retu
   writes. Apply the changes to the repo, then call the next command.
 - **Trust the panel, not one model.** Don't skip `review`. Loop fix → review until LGTM;
   the panel catches what a single model misses.
-- **Follow the CTA.** Every response ends with the exact next command. Use it.
+- **Inspect a run** with `status` or `result`. Neither advances the session.
 - **Pick models when it matters.** For hard problems, widen the panel and use a strong
   judge: `--panel "claude-code,codex,gemini" --judge "claude-code"` (smithers agent ids —
   your subscription harnesses, or any model smithers supports).

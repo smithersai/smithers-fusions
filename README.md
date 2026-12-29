@@ -196,9 +196,9 @@ by approving its changes. You never touch the CLI.
 
 ## For agents: the command reference
 
-> Run **one command per step**. Every response ends with a **Next:** call-to-action naming
-> the exact command to run next — follow it. State lives in a durable run keyed by
-> `--session`; `plan` creates it and returns the id.
+> Run **one command per step**. `plan` creates a durable run and returns its session ID.
+> Use `--session` for later steps. When the CLI suggests a command, follow it.
+> Successful `fuse`, `status`, `result` and `reject` responses omit the `cta` field.
 
 ### One-shot fusion
 
@@ -240,9 +240,9 @@ bun run smithers-fusions resume --session sf-…   # recover a run interrupted m
 bun run smithers-fusions reject --session sf-…   # deny the pending gate and stop the run
 ```
 
-Any command runs in a fresh process and resumes the same run by `--session`. If a process is
-killed *during* a fusion or right after a gate is decided, `resume` drives the in-flight step to its next
-gate; a normal command also tells you to run `resume` when it detects an interrupted run.
+Use `status` or `result` to inspect a session without advancing it. If a process stops
+during a fusion or just after a gate decision, use `resume` to continue the interrupted
+step. A phase command that detects the interruption also points you to `resume`.
 
 Check `status --session sf-… --json` before acting on a verdict. When `terminal` is true,
 no gate accepts a decision. A failed or cancelled run requires a new session. Use
@@ -262,7 +262,7 @@ Nested user data keeps its original keys and values, including strings that look
 - **Check the review verdict.** Apply the suggested fix before requesting the
   next review. If all 16 reviews return `lgtm: false`, inspect the final fix
   yourself. The run ends in the `exhausted` phase.
-- **Follow the CTA.** Every response names the exact next command.
+- **Read the suggested command.** After a successful review, use `result` to inspect the output.
 - **Widen the panel for hard problems** with `--panel` / `--judge`.
 
 ## Configuration
@@ -349,10 +349,10 @@ sidecar files after debugging, since they may contain prompts and responses.
 
 - **Each phase is a fusion:** a smithers `Parallel` fan-out of panelist tasks → a judge task
   → a synthesizer task. Every output is validated by a Zod schema.
-- **The loop is one durable smithers run** with `<Approval>` gates between phases. Each
-  command resumes the run, advances it past one gate, and pauses. The panel/judge are
-  persisted on `plan`, so every resume rebuilds the identical workflow and a crash resumes
-  where it left off.
+- **The loop is one durable Smithers run** with `<Approval>` gates between phases.
+  `plan` saves the panel and judge. A phase command can reach the next gate or
+  finish the run. A review with `lgtm: true` clears its own gate and finishes.
+  `reject` denies a pending gate and stops the run.
 - **Models are smithers agents** — your subscription harnesses or any model smithers
   supports — chosen with `--panel` / `--judge`. No hosted router, no special key.
 - **CLI, skill, and MCP packaging come from [incur](https://github.com/wevm/incur):**

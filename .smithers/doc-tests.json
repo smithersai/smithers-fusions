@@ -6,5 +6,13 @@
     "test/unit/engine.test.ts",
     "test/integration/fuse-with.test.ts",
     "test/integration/fuse.dataflow.test.ts"
+  ],
+  "SKILL.md": [
+    "test/unit/cli.test.ts",
+    "test/unit/cli-offline.test.ts"
+  ],
+  "skills/smithers-fusions/SKILL.md": [
+    "test/unit/cli.test.ts",
+    "test/unit/cli-offline.test.ts"
   ]
 }

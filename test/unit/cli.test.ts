@@ -284,6 +284,7 @@ describe("cli", () => {
     expect(result.status).toBe("failed");
     expect(result.needsResume).toBe(false);
     expect(result.phase).toBe("review");
+    expect(result.cta).toBeUndefined();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -964,6 +965,7 @@ describe("cli", () => {
     expect(result.phase).toBe("done");
     expect(result.lgtm).toBe(true);
     expect(result.output).toEqual({ final: "answer" });
+    expect(result.cta).toBeUndefined();
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -1060,6 +1062,7 @@ describe("cli", () => {
     const result = await runner(cli)(["reject", "--session", "unit", "--note", "nope"]);
     expect(denied).toEqual({ decision: "deny", note: "nope" });
     expect(result.phase).toBe("stopped");
+    expect(result.cta).toBeUndefined();
     rmSync(dir, { recursive: true, force: true });
   });
 });
