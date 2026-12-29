@@ -432,6 +432,14 @@ The [fusion integration tests](test/integration/fuse.dataflow.test.ts) use stub 
 The [coercion tests](test/unit/coerce.test.ts) cover a payload whose answer contains
 another complete JSON response. A sibling field set to `false` or `0` carries data,
 so the outer response stays intact regardless of field order.
+When a schema asks for a string, `{"x":1}` stays text. If another field expects an
+array but receives the string `["y"]`, the coercer can decode that field while
+preserving the text in the first one.
+
+A saved denial ends the run even if the process stops before recording its final
+status. On reopening, the engine reports the stopped phase as finished and keeps
+any recorded `failed` or `cancelled` status. Reopening a denied run never asks for
+another decision.
 
 The [offline CLI tests](test/unit/cli-offline.test.ts) check argument handling,
 JSON output and navigation through a named session. The [CLI command tests](test/unit/cli.test.ts)
