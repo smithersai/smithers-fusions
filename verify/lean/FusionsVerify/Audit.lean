@@ -56,6 +56,7 @@ elab "#audit_proof " id:ident : command => do
 #audit_proof Fusions.blank_endpoint_rejected
 -- Panel and judge
 #audit_proof Fusions.panel_ids_distinct
+#audit_proof Fusions.panel_ids_first_available
 #audit_proof Fusions.pick_free
 #audit_proof Fusions.defaultPanel_none_iff
 #audit_proof Fusions.defaultPanel_bounds

@@ -1,9 +1,12 @@
+import Std.Data.String.ToNat
+
 /-!
 # Panel ids, default panel, default judge
 
 Models of `assignPanelIds`, `defaultPanel` and `defaultJudge` (`src/agents.ts`).
 
-* Panel ids become smithers task ids (`panelist-<id>`), so they must be distinct.
+* Panel ids become smithers task ids (`panelist-<id>`), so each input must
+  receive a distinct id using the first available name.
 * The default panel is capped and prefers subscription accounts, so a fusion
   never silently bills an API key while a subscription is registered.
 * The default judge follows a fixed provider priority, so the same registry
@@ -110,6 +113,103 @@ theorem assign_sound (cand : α → Nat → α) :
 theorem panel_ids_distinct (cand : α → Nat → α) (bs out : List α)
     (h : assign cand [] bs = some out) : out.Nodup ∧ out.length = bs.length :=
   ⟨(assign_sound cand bs [] out h).1, (assign_sound cand bs [] out h).2.1⟩
+
+/-- Keep a free base, or use a suffix only after every earlier candidate was taken. -/
+def FirstAvailable (cand : α → Nat → α) (used : List α) (base id : α) : Prop :=
+  id ∉ used ∧ (id = base ∨
+    (base ∈ used ∧ ∃ n, 2 ≤ n ∧ n ≤ used.length + 1 ∧ id = cand base n ∧
+      ∀ m, 2 ≤ m → m < n → cand base m ∈ used))
+
+/-- The search passes only occupied slots, up to its answer or the end of its fuel. -/
+private theorem fresh_search (cand : α → Nat → α) (used : List α) (base : α) :
+    ∀ fuel start, ∃ n, start ≤ n ∧
+      (∀ m, start ≤ m → m < n → cand base m ∈ used) ∧
+      (fresh cand used base fuel start = some (cand base n) ∨ n = start + fuel) := by
+  intro fuel
+  induction fuel with
+  | zero => intro start; exact ⟨start, Nat.le_refl _, by intros; omega, Or.inr rfl⟩
+  | succ fuel ih =>
+    intro start
+    by_cases h : cand base start ∈ used
+    · obtain ⟨n, lo, prior, result⟩ := ih (start + 1)
+      refine ⟨n, by omega, ?_, ?_⟩
+      · intro m hlow hhigh
+        by_cases hm : m = start
+        · exact hm.symm ▸ h
+        · exact prior m (by omega) hhigh
+      · rcases result with found | exhausted
+        · exact Or.inl (by simp [fresh, h, found])
+        · exact Or.inr (by omega)
+    · exact ⟨start, Nat.le_refl _, by intros; omega, Or.inl (by simp [fresh, h])⟩
+
+/-- To reach suffix n, the base and suffixes 2 through n-1 must already occupy
+n-1 distinct slots. Even a panel of identical names needs at most suffix i+1
+at zero-based position i. -/
+private theorem pick_first (cand : α → Nat → α) (used : List α) (base : α)
+    (hinj : Function.Injective (cand base)) (hne : ∀ m, cand base m ≠ base) :
+    ∃ id, pick cand used base = some id ∧ FirstAvailable cand used base id := by
+  by_cases h : base ∈ used
+  · obtain ⟨n, lo, prior, result⟩ := fresh_search cand used base (used.length + 1) 2
+    have distinct : (base :: (List.range' 2 (n - 2)).map (cand base)).Nodup := by
+      refine List.nodup_cons.mpr ⟨?_, ?_⟩
+      · intro hb
+        obtain ⟨m, _, heq⟩ := List.mem_map.mp hb
+        exact hne m heq
+      · exact List.Pairwise.map _ (fun _ _ hdiff heq => hdiff (hinj heq)) (List.nodup_range' 1)
+    have bound := distinct.length_le_of_subset (l₂ := used) (by
+      intro id hid
+      rcases List.mem_cons.mp hid with rfl | hid
+      · exact h
+      · obtain ⟨m, hm, rfl⟩ := List.mem_map.mp hid
+        obtain ⟨hlo, hhi⟩ := List.mem_range'_1.mp hm
+        exact prior m hlo (by omega))
+    simp only [List.length_cons, List.length_map, List.length_range'] at bound
+    rcases result with found | exhausted
+    · have hp : pick cand used base = some (cand base n) := by simp [pick, h, found]
+      exact ⟨_, hp, pick_not_mem cand used base _ hp, Or.inr ⟨h, n, lo, by omega, rfl, prior⟩⟩
+    · omega
+  · exact ⟨base, pick_free cand used base h, h, Or.inl rfl⟩
+
+/-- `assign` prepends each chosen id to `used`, so the prefix at position i
+appears in reverse order ahead of the initially occupied ids. -/
+private theorem assign_first (cand : α → Nat → α) (hinj : ∀ b, Function.Injective (cand b))
+    (hne : ∀ b m, cand b m ≠ b) (bs used : List α) :
+    ∃ out, assign cand used bs = some out ∧
+      ∀ i b, bs[i]? = some b →
+        ∃ id, out[i]? = some id ∧ FirstAvailable cand ((out.take i).reverse ++ used) b id := by
+  induction bs generalizing used with
+  | nil => exact ⟨[], rfl, by simp⟩
+  | cons b bs ih =>
+    obtain ⟨id, hp, first⟩ := pick_first cand used b (hinj b) (hne b)
+    obtain ⟨rest, hr, tail⟩ := ih (id :: used)
+    refine ⟨id :: rest, by simp [assign, hp, hr], ?_⟩
+    intro i base hb
+    cases i with
+    | zero =>
+      simp at hb
+      subst base
+      exact ⟨id, rfl, by simpa using first⟩
+    | succ i => simpa using tail i base hb
+
+/-- For the oracle's decimal `base#n` scheme, assignment always succeeds. At each
+position only the preceding output ids matter, including literal suffixes. -/
+theorem panel_ids_first_available (bs : List String) :
+    let suffix := fun (b : String) (n : Nat) => b ++ "#" ++ toString n
+    ∃ out, assign suffix [] bs = some out ∧ out.Nodup ∧ out.length = bs.length ∧
+      ∀ i b, bs[i]? = some b →
+        ∃ id, out[i]? = some id ∧ FirstAvailable suffix (out.take i) b id := by
+  intro suffix
+  have hinj : ∀ b, Function.Injective (suffix b) := by
+    intro b m n h
+    exact Nat.repr_injective ((String.append_right_inj _).mp h)
+  have hne : ∀ b m, suffix b m ≠ b := by
+    intro b m h
+    have len := congrArg String.length h
+    simp only [suffix, String.length_append, show "#".length = 1 from rfl] at len
+    omega
+  obtain ⟨out, ha, first⟩ := assign_first suffix hinj hne bs []
+  obtain ⟨nd, len⟩ := panel_ids_distinct suffix bs out ha
+  exact ⟨out, ha, nd, len, by simpa [FirstAvailable] using first⟩
 
 end Ids
 
