@@ -1,0 +1,65 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:05.000
+Here is a small task: a rate limiter that allows five requests at once.
+
+2
+00:00:05.000 --> 00:00:11.000
+To keep the demo repeatable, the panel is three scripted checkers instead of AI models.
+
+3
+00:00:11.000 --> 00:00:15.500
+Name the task, the panel, the judge and a session.
+
+4
+00:00:15.500 --> 00:00:21.000
+The plan comes back with its steps, a risk, and the next command to run.
+
+5
+00:00:21.000 --> 00:00:25.500
+The implement step returns guidance. You make the edit yourself.
+
+6
+00:00:25.500 --> 00:00:31.500
+This first draft has a mistake on the red line. Leave it in and see what happens.
+
+7
+00:00:31.500 --> 00:00:36.000
+The review comes back with lgtm false. The idle check failed.
+
+8
+00:00:36.000 --> 00:00:42.500
+After a quiet minute, the draft lets 65 requests through instead of 5.
+
+9
+00:00:42.500 --> 00:00:47.000
+The fix step says to cap the balance, which is one line of code.
+
+10
+00:00:47.000 --> 00:00:52.500
+Run your own checks after the edit. All three now pass.
+
+11
+00:00:52.500 --> 00:00:57.500
+Run the review again. This time lgtm is true and the phase is done.
+
+12
+00:00:57.500 --> 00:01:02.500
+The verdict changed because the code changed.
+
+13
+00:01:02.500 --> 00:01:07.000
+First sign: status reports finished, done, and lgtm true.
+
+14
+00:01:07.000 --> 00:01:12.000
+Second sign: checks you wrote yourself pass too.
+
+15
+00:01:12.000 --> 00:01:17.500
+With real models, only the panel and judge names change. We did not run that here.
+
+16
+00:01:17.500 --> 00:01:23.500
+Two rough edges to expect if you script it today.

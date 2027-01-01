@@ -1,0 +1,106 @@
+{
+ "bun": "1.4.5",
+ "sleepMs": {
+  "clean": 120,
+  "nested": 200,
+  "down": 60,
+  "referee": 150,
+  "writer": 150
+ },
+ "totalMs": 4132.7,
+ "spans": [
+  {
+   "agent": "down",
+   "attempt": 1,
+   "start": 341.9,
+   "end": 402.1,
+   "ok": false,
+   "promptChars": 154,
+   "answersSeen": []
+  },
+  {
+   "agent": "clean",
+   "attempt": 1,
+   "start": 340.5,
+   "end": 460.8,
+   "ok": true,
+   "promptChars": 155,
+   "answersSeen": []
+  },
+  {
+   "agent": "nested",
+   "attempt": 1,
+   "start": 338.8,
+   "end": 539,
+   "ok": true,
+   "promptChars": 156,
+   "answersSeen": []
+  },
+  {
+   "agent": "down",
+   "attempt": 2,
+   "start": 1442.6,
+   "end": 1502.8,
+   "ok": false,
+   "promptChars": 154,
+   "answersSeen": []
+  },
+  {
+   "agent": "down",
+   "attempt": 3,
+   "start": 3538.1,
+   "end": 3598.4,
+   "ok": false,
+   "promptChars": 154,
+   "answersSeen": []
+  },
+  {
+   "agent": "referee",
+   "attempt": 1,
+   "start": 3626,
+   "end": 3776.3,
+   "ok": true,
+   "promptChars": 671,
+   "answersSeen": [
+    "clean",
+    "nested"
+   ]
+  },
+  {
+   "agent": "writer",
+   "attempt": 1,
+   "start": 3815.9,
+   "end": 3966.2,
+   "ok": true,
+   "promptChars": 824,
+   "answersSeen": [
+    "clean",
+    "nested"
+   ]
+  }
+ ],
+ "result": {
+  "answer": "Unique index plus stored response",
+  "judgment": {
+   "consensus": [],
+   "contradictions": [],
+   "uniqueInsights": [],
+   "blindSpots": [],
+   "recommendation": "",
+   "confidence": "low"
+  },
+  "panel": [
+   {
+    "model": "clean",
+    "answer": "Unique index on the key",
+    "confidence": "high"
+   },
+   {
+    "model": "nested",
+    "answer": "Store the key with the response",
+    "confidence": "medium"
+   }
+  ],
+  "status": "finished"
+ }
+}

@@ -1,0 +1,8 @@
+{
+ "ranOn": "2026-12-25",
+ "bun": "1.4.5",
+ "tests": {"command": "bun test", "pass": 190, "fail": 0, "total": 190, "files": 20},
+ "safety": {"command": "python3 scripts/check-safety-audit.py", "scopes": 40, "operations": 95, "drift": 0},
+ "typecheck": {"command": "bun run typecheck", "errors": 0},
+ "cliLifetime": {"command": "bun src/bin.ts plan ...", "stillRunningAfterSeconds": 300}
+}
